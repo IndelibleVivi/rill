@@ -1,0 +1,361 @@
+{
+  "format": "rill/1",
+  "width": 28,
+  "height": 25,
+  "cells": [
+    {
+      "x": 12,
+      "y": 3,
+      "type": "source",
+      "dir": 0,
+      "label": "control"
+    },
+    {
+      "x": 13,
+      "y": 3,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 13,
+      "y": 4,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 13,
+      "y": 5,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 13,
+      "y": 6,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 13,
+      "y": 7,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 13,
+      "y": 8,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 9,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 13,
+      "y": 9,
+      "type": "track",
+      "dir": 2
+    },
+    {
+      "x": 3,
+      "y": 10,
+      "type": "source",
+      "dir": 0,
+      "label": "data"
+    },
+    {
+      "x": 4,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 5,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 6,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 7,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 8,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 9,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 10,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 11,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 12,
+      "y": 10,
+      "type": "gate",
+      "dir": 0
+    },
+    {
+      "x": 13,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 14,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 15,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 16,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 17,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 18,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 19,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 20,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 21,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 22,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 23,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 24,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 25,
+      "y": 10,
+      "type": "sink",
+      "dir": 0,
+      "label": "zero"
+    },
+    {
+      "x": 12,
+      "y": 11,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 12,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 13,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 14,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 15,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 16,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 17,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 18,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 19,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 20,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 21,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 22,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 13,
+      "y": 22,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 14,
+      "y": 22,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 15,
+      "y": 22,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 16,
+      "y": 22,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 17,
+      "y": 22,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 18,
+      "y": 22,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 19,
+      "y": 22,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 20,
+      "y": 22,
+      "type": "sink",
+      "dir": 0,
+      "label": "nonzero"
+    }
+  ],
+  "seeds": [],
+  "meta": {
+    "id": "05-choice",
+    "title": "让另一滴决定方向",
+    "annotations": [],
+    "components": [
+      {
+        "name": "data",
+        "x": 3,
+        "y": 10,
+        "type": "source"
+      },
+      {
+        "name": "control",
+        "x": 12,
+        "y": 3,
+        "type": "source"
+      },
+      {
+        "name": "g",
+        "x": 12,
+        "y": 10,
+        "type": "gate"
+      },
+      {
+        "name": "zero",
+        "x": 25,
+        "y": 10,
+        "type": "sink"
+      },
+      {
+        "name": "nonzero",
+        "x": 20,
+        "y": 22,
+        "type": "sink"
+      }
+    ]
+  }
+}

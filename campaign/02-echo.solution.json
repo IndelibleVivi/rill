@@ -1,0 +1,270 @@
+{
+  "format": "rill/1",
+  "width": 26,
+  "height": 21,
+  "cells": [
+    {
+      "x": 3,
+      "y": 8,
+      "type": "source",
+      "dir": 0,
+      "label": "in"
+    },
+    {
+      "x": 4,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 5,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 6,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 7,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 8,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 9,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 10,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 11,
+      "y": 8,
+      "type": "echo",
+      "dir": 0
+    },
+    {
+      "x": 12,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 13,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 14,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 15,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 16,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 17,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 18,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 19,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 20,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 21,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 22,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 23,
+      "y": 8,
+      "type": "sink",
+      "dir": 0,
+      "label": "upper"
+    },
+    {
+      "x": 11,
+      "y": 9,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 11,
+      "y": 10,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 11,
+      "y": 11,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 11,
+      "y": 12,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 11,
+      "y": 13,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 11,
+      "y": 14,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 11,
+      "y": 15,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 11,
+      "y": 16,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 11,
+      "y": 17,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 11,
+      "y": 18,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 12,
+      "y": 18,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 13,
+      "y": 18,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 14,
+      "y": 18,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 15,
+      "y": 18,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 16,
+      "y": 18,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 17,
+      "y": 18,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 18,
+      "y": 18,
+      "type": "sink",
+      "dir": 0,
+      "label": "lower"
+    }
+  ],
+  "seeds": [],
+  "meta": {
+    "id": "02-echo",
+    "title": "同一滴，两次抵达",
+    "annotations": [],
+    "components": [
+      {
+        "name": "in",
+        "x": 3,
+        "y": 8,
+        "type": "source"
+      },
+      {
+        "name": "e",
+        "x": 11,
+        "y": 8,
+        "type": "echo"
+      },
+      {
+        "name": "upper",
+        "x": 23,
+        "y": 8,
+        "type": "sink"
+      },
+      {
+        "name": "lower",
+        "x": 18,
+        "y": 18,
+        "type": "sink"
+      }
+    ]
+  }
+}

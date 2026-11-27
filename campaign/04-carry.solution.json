@@ -1,0 +1,477 @@
+{
+  "format": "rill/1",
+  "width": 39,
+  "height": 25,
+  "cells": [
+    {
+      "x": 10,
+      "y": 3,
+      "type": "source",
+      "dir": 0,
+      "label": "b"
+    },
+    {
+      "x": 11,
+      "y": 3,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 20,
+      "y": 3,
+      "type": "source",
+      "dir": 0,
+      "label": "cin"
+    },
+    {
+      "x": 21,
+      "y": 3,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 11,
+      "y": 4,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 21,
+      "y": 4,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 11,
+      "y": 5,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 21,
+      "y": 5,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 11,
+      "y": 6,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 21,
+      "y": 6,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 11,
+      "y": 7,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 21,
+      "y": 7,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 11,
+      "y": 8,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 21,
+      "y": 8,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 10,
+      "y": 9,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 11,
+      "y": 9,
+      "type": "track",
+      "dir": 2
+    },
+    {
+      "x": 20,
+      "y": 9,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 21,
+      "y": 9,
+      "type": "track",
+      "dir": 2
+    },
+    {
+      "x": 3,
+      "y": 10,
+      "type": "source",
+      "dir": 0,
+      "label": "a"
+    },
+    {
+      "x": 4,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 5,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 6,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 7,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 8,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 9,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 10,
+      "y": 10,
+      "type": "fuse",
+      "dir": 0
+    },
+    {
+      "x": 11,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 12,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 13,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 14,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 15,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 16,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 17,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 18,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 19,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 20,
+      "y": 10,
+      "type": "fuse",
+      "dir": 0
+    },
+    {
+      "x": 21,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 22,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 23,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 24,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 25,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 26,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 27,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 28,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 29,
+      "y": 10,
+      "type": "sieve",
+      "dir": 0,
+      "p": 2
+    },
+    {
+      "x": 30,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 31,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 32,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 33,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 34,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 35,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 36,
+      "y": 10,
+      "type": "sink",
+      "dir": 0,
+      "label": "sum"
+    },
+    {
+      "x": 29,
+      "y": 11,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 29,
+      "y": 12,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 29,
+      "y": 13,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 29,
+      "y": 14,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 29,
+      "y": 15,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 29,
+      "y": 16,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 29,
+      "y": 17,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 29,
+      "y": 18,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 29,
+      "y": 19,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 29,
+      "y": 20,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 29,
+      "y": 21,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 29,
+      "y": 22,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 30,
+      "y": 22,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 31,
+      "y": 22,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 32,
+      "y": 22,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 33,
+      "y": 22,
+      "type": "sink",
+      "dir": 0,
+      "label": "carry"
+    }
+  ],
+  "seeds": [],
+  "meta": {
+    "id": "04-carry",
+    "title": "装不下的一位",
+    "annotations": [],
+    "components": [
+      {
+        "name": "a",
+        "x": 3,
+        "y": 10,
+        "type": "source"
+      },
+      {
+        "name": "b",
+        "x": 10,
+        "y": 3,
+        "type": "source"
+      },
+      {
+        "name": "cin",
+        "x": 20,
+        "y": 3,
+        "type": "source"
+      },
+      {
+        "name": "a+b",
+        "x": 10,
+        "y": 10,
+        "type": "fuse"
+      },
+      {
+        "name": "abc",
+        "x": 20,
+        "y": 10,
+        "type": "fuse"
+      },
+      {
+        "name": "split",
+        "x": 29,
+        "y": 10,
+        "type": "sieve"
+      },
+      {
+        "name": "sum",
+        "x": 36,
+        "y": 10,
+        "type": "sink"
+      },
+      {
+        "name": "carry",
+        "x": 33,
+        "y": 22,
+        "type": "sink"
+      }
+    ]
+  }
+}

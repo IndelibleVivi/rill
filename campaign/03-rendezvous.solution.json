@@ -1,0 +1,228 @@
+{
+  "format": "rill/1",
+  "width": 27,
+  "height": 13,
+  "cells": [
+    {
+      "x": 11,
+      "y": 3,
+      "type": "source",
+      "dir": 0,
+      "label": "b"
+    },
+    {
+      "x": 12,
+      "y": 3,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 4,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 5,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 6,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 7,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 8,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 11,
+      "y": 9,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 12,
+      "y": 9,
+      "type": "track",
+      "dir": 2
+    },
+    {
+      "x": 3,
+      "y": 10,
+      "type": "source",
+      "dir": 0,
+      "label": "a"
+    },
+    {
+      "x": 4,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 5,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 6,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 7,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 8,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 9,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 10,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 11,
+      "y": 10,
+      "type": "fuse",
+      "dir": 0
+    },
+    {
+      "x": 12,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 13,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 14,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 15,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 16,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 17,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 18,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 19,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 20,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 21,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 22,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 23,
+      "y": 10,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 24,
+      "y": 10,
+      "type": "sink",
+      "dir": 0,
+      "label": "sum"
+    }
+  ],
+  "seeds": [],
+  "meta": {
+    "id": "03-rendezvous",
+    "title": "愿意等待的房间",
+    "annotations": [],
+    "components": [
+      {
+        "name": "a",
+        "x": 3,
+        "y": 10,
+        "type": "source"
+      },
+      {
+        "name": "b",
+        "x": 11,
+        "y": 3,
+        "type": "source"
+      },
+      {
+        "name": "f",
+        "x": 11,
+        "y": 10,
+        "type": "fuse"
+      },
+      {
+        "name": "sum",
+        "x": 24,
+        "y": 10,
+        "type": "sink"
+      }
+    ]
+  }
+}

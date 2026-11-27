@@ -1,0 +1,27 @@
+{
+  "format": "rill/1",
+  "width": 20,
+  "height": 15,
+  "cells": [
+    {
+      "x": 3,
+      "y": 5,
+      "type": "source",
+      "dir": 0,
+      "label": "in"
+    },
+    {
+      "x": 17,
+      "y": 12,
+      "type": "sink",
+      "dir": 0,
+      "label": "out"
+    }
+  ],
+  "seeds": [],
+  "meta": {
+    "id": "01-channel",
+    "title": "曲折的第一滴",
+    "annotations": []
+  }
+}

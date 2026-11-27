@@ -1,0 +1,41 @@
+{
+  "format": "rill/1",
+  "width": 28,
+  "height": 25,
+  "cells": [
+    {
+      "x": 12,
+      "y": 3,
+      "type": "source",
+      "dir": 0,
+      "label": "control"
+    },
+    {
+      "x": 3,
+      "y": 10,
+      "type": "source",
+      "dir": 0,
+      "label": "data"
+    },
+    {
+      "x": 25,
+      "y": 10,
+      "type": "sink",
+      "dir": 0,
+      "label": "zero"
+    },
+    {
+      "x": 20,
+      "y": 22,
+      "type": "sink",
+      "dir": 0,
+      "label": "nonzero"
+    }
+  ],
+  "seeds": [],
+  "meta": {
+    "id": "05-choice",
+    "title": "让另一滴决定方向",
+    "annotations": []
+  }
+}

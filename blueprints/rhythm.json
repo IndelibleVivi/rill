@@ -1,0 +1,257 @@
+{
+  "format": "rill/1",
+  "width": 43,
+  "height": 14,
+  "cells": [
+    {
+      "x": 3,
+      "y": 6,
+      "type": "source",
+      "dir": 0,
+      "label": "seed0"
+    },
+    {
+      "x": 4,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 5,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 6,
+      "y": 6,
+      "type": "echo",
+      "dir": 0
+    },
+    {
+      "x": 7,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 8,
+      "y": 6,
+      "type": "sink",
+      "dir": 0,
+      "label": "pulse0"
+    },
+    {
+      "x": 6,
+      "y": 7,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 6,
+      "y": 8,
+      "type": "track",
+      "dir": 2
+    },
+    {
+      "x": 5,
+      "y": 8,
+      "type": "delay",
+      "dir": 2,
+      "p": 3
+    },
+    {
+      "x": 4,
+      "y": 8,
+      "type": "track",
+      "dir": 3
+    },
+    {
+      "x": 4,
+      "y": 7,
+      "type": "track",
+      "dir": 3
+    },
+    {
+      "x": 16,
+      "y": 6,
+      "type": "source",
+      "dir": 0,
+      "label": "seed1"
+    },
+    {
+      "x": 17,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 18,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 19,
+      "y": 6,
+      "type": "echo",
+      "dir": 0
+    },
+    {
+      "x": 20,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 21,
+      "y": 6,
+      "type": "sink",
+      "dir": 0,
+      "label": "pulse1"
+    },
+    {
+      "x": 19,
+      "y": 7,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 19,
+      "y": 8,
+      "type": "track",
+      "dir": 2
+    },
+    {
+      "x": 18,
+      "y": 8,
+      "type": "delay",
+      "dir": 2,
+      "p": 5
+    },
+    {
+      "x": 17,
+      "y": 8,
+      "type": "track",
+      "dir": 3
+    },
+    {
+      "x": 17,
+      "y": 7,
+      "type": "track",
+      "dir": 3
+    },
+    {
+      "x": 29,
+      "y": 6,
+      "type": "source",
+      "dir": 0,
+      "label": "seed2"
+    },
+    {
+      "x": 30,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 31,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 32,
+      "y": 6,
+      "type": "echo",
+      "dir": 0
+    },
+    {
+      "x": 33,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 34,
+      "y": 6,
+      "type": "sink",
+      "dir": 0,
+      "label": "pulse2"
+    },
+    {
+      "x": 32,
+      "y": 7,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 32,
+      "y": 8,
+      "type": "track",
+      "dir": 2
+    },
+    {
+      "x": 31,
+      "y": 8,
+      "type": "delay",
+      "dir": 2,
+      "p": 9
+    },
+    {
+      "x": 30,
+      "y": 8,
+      "type": "track",
+      "dir": 3
+    },
+    {
+      "x": 30,
+      "y": 7,
+      "type": "track",
+      "dir": 3
+    }
+  ],
+  "seeds": [
+    {
+      "port": "seed0",
+      "value": 1,
+      "at": 0
+    },
+    {
+      "port": "seed1",
+      "value": 2,
+      "at": 0
+    },
+    {
+      "port": "seed2",
+      "value": 3,
+      "at": 0
+    }
+  ],
+  "meta": {
+    "id": "rhythm",
+    "title": "三重潮汐 · Three Tides",
+    "annotations": [
+      {
+        "x": 3,
+        "y": 3,
+        "text": "τ = 11"
+      },
+      {
+        "x": 16,
+        "y": 3,
+        "text": "τ = 13"
+      },
+      {
+        "x": 29,
+        "y": 3,
+        "text": "τ = 17"
+      }
+    ],
+    "periods": [
+      11,
+      13,
+      17
+    ]
+  }
+}

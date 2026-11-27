@@ -1,0 +1,178 @@
+{
+  "format": "rill/1",
+  "width": 31,
+  "height": 14,
+  "cells": [
+    {
+      "x": 3,
+      "y": 6,
+      "type": "source",
+      "dir": 0,
+      "label": "seed0"
+    },
+    {
+      "x": 4,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 5,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 6,
+      "y": 6,
+      "type": "echo",
+      "dir": 0
+    },
+    {
+      "x": 7,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 8,
+      "y": 6,
+      "type": "sink",
+      "dir": 0,
+      "label": "pulse0"
+    },
+    {
+      "x": 6,
+      "y": 7,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 6,
+      "y": 8,
+      "type": "track",
+      "dir": 2
+    },
+    {
+      "x": 5,
+      "y": 8,
+      "type": "delay",
+      "dir": 2,
+      "p": 8
+    },
+    {
+      "x": 4,
+      "y": 8,
+      "type": "track",
+      "dir": 3
+    },
+    {
+      "x": 4,
+      "y": 7,
+      "type": "track",
+      "dir": 3
+    },
+    {
+      "x": 16,
+      "y": 6,
+      "type": "source",
+      "dir": 0,
+      "label": "seed1"
+    },
+    {
+      "x": 17,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 18,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 19,
+      "y": 6,
+      "type": "echo",
+      "dir": 0
+    },
+    {
+      "x": 20,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 21,
+      "y": 6,
+      "type": "sink",
+      "dir": 0,
+      "label": "pulse1"
+    },
+    {
+      "x": 19,
+      "y": 7,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 19,
+      "y": 8,
+      "type": "track",
+      "dir": 2
+    },
+    {
+      "x": 18,
+      "y": 8,
+      "type": "delay",
+      "dir": 2,
+      "p": 11
+    },
+    {
+      "x": 17,
+      "y": 8,
+      "type": "track",
+      "dir": 3
+    },
+    {
+      "x": 17,
+      "y": 7,
+      "type": "track",
+      "dir": 3
+    }
+  ],
+  "seeds": [
+    {
+      "port": "seed0",
+      "value": 1,
+      "at": 0
+    },
+    {
+      "port": "seed1",
+      "value": 2,
+      "at": 0
+    }
+  ],
+  "meta": {
+    "id": "05-returns",
+    "title": "余相",
+    "periods": [
+      17,
+      19
+    ],
+    "annotations": [
+      {
+        "x": 3,
+        "y": 3,
+        "text": "TIDE A"
+      },
+      {
+        "x": 16,
+        "y": 3,
+        "text": "TIDE B"
+      }
+    ],
+    "edition": "fault reconstruction"
+  }
+}

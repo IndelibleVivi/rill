@@ -1,0 +1,17 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+node_modules/
+__pycache__/
+/dist/
+/artifacts/
+/RILL.html
+/RILL-Studio.html
+/reports/**
+!/reports/quiet/
+!/reports/quiet/baseline/
+!/reports/quiet/baseline/lock.json
+!/reports/studio/
+!/reports/studio/baseline/
+!/reports/studio/baseline/lock.json

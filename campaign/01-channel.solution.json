@@ -1,0 +1,161 @@
+{
+  "format": "rill/1",
+  "width": 20,
+  "height": 15,
+  "cells": [
+    {
+      "x": 3,
+      "y": 5,
+      "type": "source",
+      "dir": 0,
+      "label": "in"
+    },
+    {
+      "x": 4,
+      "y": 5,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 5,
+      "y": 5,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 6,
+      "y": 5,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 7,
+      "y": 5,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 8,
+      "y": 5,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 9,
+      "y": 5,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 10,
+      "y": 5,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 11,
+      "y": 5,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 12,
+      "y": 5,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 13,
+      "y": 5,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 14,
+      "y": 5,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 15,
+      "y": 5,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 16,
+      "y": 5,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 16,
+      "y": 6,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 16,
+      "y": 7,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 16,
+      "y": 8,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 16,
+      "y": 9,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 16,
+      "y": 10,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 16,
+      "y": 11,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 16,
+      "y": 12,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 17,
+      "y": 12,
+      "type": "sink",
+      "dir": 0,
+      "label": "out"
+    }
+  ],
+  "seeds": [],
+  "meta": {
+    "id": "01-channel",
+    "title": "曲折的第一滴",
+    "annotations": [],
+    "components": [
+      {
+        "name": "in",
+        "x": 3,
+        "y": 5,
+        "type": "source"
+      },
+      {
+        "name": "out",
+        "x": 17,
+        "y": 12,
+        "type": "sink"
+      }
+    ]
+  }
+}

@@ -1,0 +1,205 @@
+{
+  "format": "rill/1",
+  "width": 25,
+  "height": 12,
+  "cells": [
+    {
+      "x": 9,
+      "y": 2,
+      "type": "source",
+      "dir": 1,
+      "label": "release"
+    },
+    {
+      "x": 9,
+      "y": 3,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 9,
+      "y": 4,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 9,
+      "y": 5,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 9,
+      "y": 6,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 9,
+      "y": 7,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 2,
+      "y": 8,
+      "type": "source",
+      "dir": 0,
+      "label": "data"
+    },
+    {
+      "x": 3,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 4,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 5,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 6,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 7,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 8,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 9,
+      "y": 8,
+      "type": "hold",
+      "dir": 0
+    },
+    {
+      "x": 10,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 11,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 12,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 13,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 14,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 15,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 16,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 17,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 18,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 19,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 20,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 21,
+      "y": 8,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 22,
+      "y": 8,
+      "type": "sink",
+      "dir": 0,
+      "label": "out"
+    }
+  ],
+  "seeds": [],
+  "meta": {
+    "id": "01-permission",
+    "title": "许可的重量",
+    "annotations": [],
+    "components": [
+      {
+        "name": "data",
+        "x": 2,
+        "y": 8,
+        "type": "source"
+      },
+      {
+        "name": "release",
+        "x": 9,
+        "y": 2,
+        "type": "source"
+      },
+      {
+        "name": "chamber",
+        "x": 9,
+        "y": 8,
+        "type": "hold"
+      },
+      {
+        "name": "out",
+        "x": 22,
+        "y": 8,
+        "type": "sink"
+      }
+    ],
+    "edition": "reference"
+  }
+}

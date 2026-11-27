@@ -1,0 +1,119 @@
+{
+  "format": "rill/1",
+  "width": 14,
+  "height": 14,
+  "cells": [
+    {
+      "x": 6,
+      "y": 2,
+      "type": "source",
+      "dir": 1,
+      "label": "north"
+    },
+    {
+      "x": 6,
+      "y": 3,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 6,
+      "y": 4,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 6,
+      "y": 5,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 2,
+      "y": 6,
+      "type": "source",
+      "dir": 0,
+      "label": "west"
+    },
+    {
+      "x": 3,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 4,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 5,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 6,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 7,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 8,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 9,
+      "y": 6,
+      "type": "track",
+      "dir": 0
+    },
+    {
+      "x": 10,
+      "y": 6,
+      "type": "sink",
+      "dir": 0,
+      "label": "east"
+    },
+    {
+      "x": 6,
+      "y": 7,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 6,
+      "y": 8,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 6,
+      "y": 9,
+      "type": "track",
+      "dir": 1
+    },
+    {
+      "x": 6,
+      "y": 10,
+      "type": "sink",
+      "dir": 1,
+      "label": "south"
+    }
+  ],
+  "seeds": [],
+  "meta": {
+    "id": "02-crossing",
+    "title": "没有相遇的两滴",
+    "edition": "fault reconstruction"
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "format": "rill/1",
+  "width": 39,
+  "height": 25,
+  "cells": [
+    {
+      "x": 10,
+      "y": 3,
+      "type": "source",
+      "dir": 0,
+      "label": "b"
+    },
+    {
+      "x": 20,
+      "y": 3,
+      "type": "source",
+      "dir": 0,
+      "label": "cin"
+    },
+    {
+      "x": 3,
+      "y": 10,
+      "type": "source",
+      "dir": 0,
+      "label": "a"
+    },
+    {
+      "x": 36,
+      "y": 10,
+      "type": "sink",
+      "dir": 0,
+      "label": "sum"
+    },
+    {
+      "x": 33,
+      "y": 22,
+      "type": "sink",
+      "dir": 0,
+      "label": "carry"
+    }
+  ],
+  "seeds": [],
+  "meta": {
+    "id": "04-carry",
+    "title": "装不下的一位",
+    "annotations": []
+  }
+}

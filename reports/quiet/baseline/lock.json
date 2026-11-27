@@ -1,0 +1,77 @@
+{
+  "schema": "rill-quiet-baseline/1",
+  "generatedAt": "2026-11-24T04:33:43.179730+00:00",
+  "baselineCommit": "99b28e7b4ba74809ab0baf9d0b218ee97c991b77",
+  "version": "2.1.0",
+  "ok": true,
+  "nodeTests": {
+    "passed": 160,
+    "failed": 0
+  },
+  "v1": {
+    "passed": 1733,
+    "total": 1733
+  },
+  "v2": {
+    "passed": 792,
+    "total": 792
+  },
+  "adversaries": {
+    "rejected": 25,
+    "total": 25
+  },
+  "independent": {
+    "passed": 34,
+    "total": 34
+  },
+  "protectedFiles": {
+    "src/engine.mjs": "a706b15bb07a7ea7ddec67669538e4665ed0b1d828bec455ca07b123377d7f5b",
+    "src/chronicle.mjs": "a365b4c8a24815b34ff8085e1d71c3cac2e0410d92b6c974c04a25ed4b5091ff",
+    "src/investigations.mjs": "f528e13ca6cbc79c8f22940fafa68d9d2c0d234774afbfd0a44e61dfa0d4f156",
+    "src/observation.mjs": "373503910602677c6be5d4d30d1950bd2109016be254609098b140a074150648",
+    "src/verify.mjs": "6921d835eb3487a743fca6cbced05a01dd95655d96f04dc95856739ed1c4f494",
+    "src/fixtures.mjs": "0affa87f7baac68c31e11395038590db46f1438d65fd4872d665efb5e366843e",
+    "src/investigation-catalog.mjs": "9c5d5a5befa8361ee43c6b04029ab98ab30180f71acede2b98db1b7b62bebaab",
+    "blueprints/adder.json": "2df3678c7c8f289f86977f605af50cfe1af568b6e6678eac8eaf23deb4a4adcb",
+    "blueprints/fsm-parity.json": "9f7415eaa34a2cf850b3f0295ca9cf7aa141860555dafaf70fbad6a0963cc1be",
+    "blueprints/fsm.json": "67fd47ff73061c9efbc82d24a1039bc9880d3251877c391dd4a3f60f8ce187ae",
+    "blueprints/mux.json": "9380d5507adaf266340e385cabb6c600f528406816b090b31b2734c6b0f0fe6d",
+    "blueprints/rhythm.json": "cfbc6f73e3520f7ddc070f1ebb1a9302a2d58e2ca69448fa98cad8fdf1564b8c",
+    "blueprints/sorter.json": "afc4229bf2bd078422cdd3485033a24c0c0f4f492b275f75edb8f65b568df2e3",
+    "campaign/01-channel.solution.json": "885f3de2638c29359bd1a99cba8c4932a11222aac215ead5140da9fe38f3c004",
+    "campaign/01-channel.starter.json": "47c42627764a63396e376654ee7f2a419fd24579dcb22eeec6c7e1c92f96d35d",
+    "campaign/02-echo.solution.json": "1258653a0e98656de5bf6c674142ac0398cffbb74370f3239199acd6abe1c527",
+    "campaign/02-echo.starter.json": "7a9ef2a831e1734547c74b14d5de213e519bac18d416ac52911745be61cef65c",
+    "campaign/03-rendezvous.solution.json": "a83660dee72956631ee35a9b95ca07fd3ba4ae801d12602cf759d3a39fff6fc0",
+    "campaign/03-rendezvous.starter.json": "9cd6cc6efae4b06871b5f2c27ef349ed7dddf7af26b285277430c62f56da418b",
+    "campaign/04-carry.solution.json": "deb63d5f160afc62c3ae5bc8be3efa07df9883c125339a4a829b53e6fd0c0940",
+    "campaign/04-carry.starter.json": "0a9c57d80eda2f8d0b3bc62a00e2f5130356292e7c701ef48ab4258209666334",
+    "campaign/05-choice.solution.json": "f1cb9d1de6b3ddb264dfa1c84685ae17715163ba0ea3ac603d31dad5cc2458d3",
+    "campaign/05-choice.starter.json": "de1d6b1f6b906c2d8658ed110d65177d47de05fa83df8b419b313cb660ba43cd",
+    "campaign/06-return.solution.json": "8f7d340a0c03ca4d28dbaad9b1a967f430ca27ff94b2698c27cec3dc657e5b77",
+    "campaign/06-return.starter.json": "7f56b46515baaf692142ba0710aa1a6564f42bbe6fa65c6a70478cc9b5ea1222",
+    "investigations/01-permission.faulty.json": "0eac88dbff542e119a7d494029be00d0969714d21b58112e52afe125787af576",
+    "investigations/01-permission.reference.json": "289dde98359421ee30ad8dd47fcb2e2ac3fc2f6d30218ab210db8ec21f054cdc",
+    "investigations/02-crossing.faulty.json": "1fb3f2baaebbf80e934ccdf93962d82e34530883dc45c278aceab031fc3a70f3",
+    "investigations/02-crossing.reference.json": "83e52d9518aa09ac2e832a11c9a2dd32e1aac0cca62c0e3a64a5cd79d8fd1277",
+    "investigations/03-overtake.faulty.json": "d7735dfd294af3f31ebd6ee1b3d9d48b1de588a1b2caab1515af3df70cbb10ab",
+    "investigations/03-overtake.reference.json": "c38cf3762219033de1f596c987cabe3c025f9be14ac9ee0b221ba2880826311c",
+    "investigations/04-mux.faulty.json": "0d3f0b39bea5d687e97f527e277da5e41d1fa7a690d4ffd10caf43796326a1bb",
+    "investigations/04-mux.reference.json": "f1757fee76d100b2a3670ebd7dd24c642674af4520415687e90031fbf45223ef",
+    "investigations/05-returns.faulty.json": "5929e2d4c4adc0a3a13d4c9a4e99bb1993cfddfddae9a5800b1dc84fb46f901b",
+    "investigations/05-returns.reference.json": "083c4c123a63a20f79e3e428a61ded714dc410d0e157510a97da7e09cd985570"
+  },
+  "blueprintCount": 28,
+  "build": {
+    "format": "rill-build/1",
+    "edition": "Studio Cut",
+    "version": "2.1.0",
+    "blueprints": 28,
+    "bundleBytes": 628192,
+    "offlineBytes": 680033,
+    "archiveBytes": 1423461,
+    "sourceFiles": 159,
+    "dependencies": 0
+  },
+  "offlineSha256": "491b46be1d53188eb321b3ab106af85001ca3a14c8cd387a0f9d32706baaa74f"
+}

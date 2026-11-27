@@ -1,0 +1,39 @@
+{
+  "format": "rill/1",
+  "width": 17,
+  "height": 14,
+  "cells": [
+    {
+      "x": 3,
+      "y": 6,
+      "type": "source",
+      "dir": 0,
+      "label": "seed0"
+    },
+    {
+      "x": 8,
+      "y": 6,
+      "type": "sink",
+      "dir": 0,
+      "label": "pulse0"
+    }
+  ],
+  "seeds": [
+    {
+      "port": "seed0",
+      "value": 1,
+      "at": 0
+    }
+  ],
+  "meta": {
+    "id": "06-return",
+    "title": "它开始自己回来",
+    "annotations": [
+      {
+        "x": 3,
+        "y": 3,
+        "text": "τ = 16"
+      }
+    ]
+  }
+}
