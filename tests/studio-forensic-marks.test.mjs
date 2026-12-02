@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Engine } from '../src/engine.mjs';
+import { observePair } from '../src/observation.mjs';
+import { forensicMarks } from '../src/studio/evidence.mjs';
+import { renderField } from '../src/studio/renderer.mjs';
+import { renderChronograph } from '../src/studio/chronograph.mjs';
+import { getPalette } from '../src/studio/themes.mjs';
+import { CanvasRecorder } from '../tools/canvas-recorder.mjs';
+
+const width = 1120, height = 700, camera = { x:60,y:62,scale:23 };
+const render = state => {
+  const canvas = new CanvasRecorder(width,height);
+  renderField(canvas,{width,height,camera,english:true,atmosphereEnabled:false,...state});
+  return canvas.toSVG();
+};
+const chronology = state => {
+  const canvas = new CanvasRecorder(width,160);
+  const frame = renderChronograph(canvas,{width,height:160,state:{english:true,...state},view:{start:0,end:80}});
+  return {...frame,svg:canvas.toSVG()};
+};
+
+test('equal-value emissions mark precise roots and the physically proven reverse order on both branches', () => {
+  const blueprints = ['faulty','reference'].map(tag =>
+    JSON.parse(readFileSync(new URL(`../investigations/03-overtake.${tag}.json`,import.meta.url),'utf8')));
+  const [engine,referenceEngine] = blueprints.map(bp=>new Engine(bp,{provenance:true}));
+  const experimentInputs = [
+    {port:'data',value:7,at:0},{port:'choice',value:1,at:0},
+    {port:'data',value:7,at:0},{port:'choice',value:0,at:0},
+  ];
+  for (const e of [engine,referenceEngine]) {
+    for (const input of experimentInputs) e.schedule(input.port,input.value,input.at);
+    e.run(71);
+  }
+  const lastComparison = observePair(engine,referenceEngine,{timing:'sequence',matchLineage:true,ports:['out']});
+  const marks = forensicMarks(engine,referenceEngine,lastComparison.first);
+  assert.equal(lastComparison.first.reason,'lineage');
+  assert.equal(marks.complete,true);
+  assert.deepEqual(Object.values(marks.operations).map(({x,y,tick})=>[x,y,tick]),[[34,10,34],[34,10,63]]);
+  assert.deepEqual(Object.values(marks.later).map(event=>event.tick),[63,64]);
+  assert.deepEqual(marks.roots.a.map(root=>[root.origin,root.tick]).sort(),[['choice#1',1],['data#1',1]]);
+  assert.deepEqual(marks.roots.b.map(root=>[root.origin,root.tick]).sort(),[['choice#0',0],['data#0',0]]);
+  const state = {blueprint:blueprints[0],engine,referenceEngine,experimentInputs,lastComparison,forensicMarks:marks};
+  const field = render(state);
+  assert.match(field,/>A data#1 · T1</);
+  assert.match(field,/>B data#0 · T0</);
+  assert.match(field,/>A Merge · T34 → T63</);
+  assert.match(field,/>B Merge · T63 → T64</);
+  const trackX=camera.x+34.5*camera.scale, trackY=camera.y+10.5*camera.scale;
+  const palette=getPalette();
+  for (const [factor,color] of [[.71,palette.red],[.94,palette.blue]]) {
+    const edge=camera.scale*factor;
+    assert.ok(field.includes(`<rect x="${+(trackX-edge/2).toFixed(4)}" y="${+(trackY-edge/2).toFixed(4)}" width="${+edge.toFixed(4)}"`));
+    assert.ok(field.includes(`stroke="${color}" stroke-width="1.7"`));
+  }
+  const trace = chronology(state);
+  assert.match(trace.svg,/>A · Trace</);
+  assert.match(trace.svg,/>B · Trace</);
+  assert.ok(trace.hits.some(h=>h.kind==='forensic'&&h.branch==='a'&&h.tick===1&&h.description.includes('data#1')));
+  assert.ok(trace.hits.some(h=>h.kind==='forensic'&&h.branch==='b'&&h.tick===0&&h.description.includes('data#0')));
+  assert.ok(trace.hits.some(h=>h.kind==='forensic'&&h.branch==='b'&&h.tick===64&&h.description.includes('Merge 34,10')));
+  const unpaired = {...state,showComparison:false};
+  assert.doesNotMatch(render(unpaired),/data#|Merge ·/);
+  assert.equal(chronology(unpaired).hits.some(h=>h.kind==='forensic'),false);
+
+  // A supplied lineage can remain known even when older spatial ancestry is evicted.
+  const journal = referenceEngine.journal;
+  referenceEngine.journal = journal.slice(-1);
+  const uncertain = forensicMarks(engine,referenceEngine,lastComparison.first);
+  referenceEngine.journal = journal;
+  assert.equal(uncertain.complete,false);
+  assert.equal(uncertain.operations.a,null);
+  assert.equal(uncertain.operations.b,null);
+  assert.deepEqual(uncertain.roots,marks.roots);
+});
+
+const cell = (x,y,type,dir=0,extra={}) => ({x,y,type,dir,...extra});
+const board = cells => ({format:'rill/1',width:6,height:6,cells,seeds:[]});
+
+test('silent branch marks the exact blocked site, its missing side, and the completed observation', () => {
+  const blueprint = board([cell(0,2,'source',0,{label:'data'}),cell(1,2,'track'),cell(2,2,'sink',0,{label:'out'}),cell(1,1,'source',1,{label:'release'})]);
+  const reference = board(blueprint.cells.map(c=>c.x===1&&c.y===2?{...c,type:'hold'}:c));
+  const [engine,referenceEngine] = [blueprint,reference].map(bp=>new Engine(bp,{provenance:true}).schedule('data',7,0).run(12));
+  const lastComparison = observePair(engine,referenceEngine,{timing:'sequence',ports:['out']});
+  const marks = forensicMarks(engine,referenceEngine,lastComparison.first);
+  const proofTick = lastComparison.first.observedAt;
+  assert.equal(marks.reason,'silent-divergence');
+  assert.deepEqual(marks.blockedCells,[{x:1,y:2,type:'hold',waitingSides:[2],missingSides:[3],branch:'b',tick:proofTick}]);
+  assert.equal(forensicMarks(engine,referenceEngine,{...lastComparison.first,observedAt:undefined}).blockedCells[0].tick,11);
+  const state = {blueprint,engine,referenceEngine,lastComparison,forensicMarks:marks};
+  const field = render(state);
+  assert.match(field,/>B Blocked</);
+  assert.match(field,/stroke="#345e82" stroke-width="1.7" stroke-dasharray="3 3"/);
+  assert.ok(chronology(state).hits.some(h=>h.kind==='forensic'&&h.branch==='b'&&h.tick===proofTick&&h.description==='Blocked 1,2'));
+});
+
+test('selected arbitration arrows follow the executed ingress geometry when rotated', () => {
+  for (const rotation of [0,1]) {
+    const transform = ({x,y,dir,...props})=>rotation?{...props,x:4-y,y:x,dir:(dir+1)%4}:{...props,x,y,dir};
+    const cells = [cell(1,2,'source',0,{label:'west'}),cell(2,1,'source',1,{label:'north'}),
+      cell(2,2,'track'),cell(3,2,'sink',0,{label:'out'})];
+    const blueprint=board(cells.map(transform));
+    const engine=new Engine(blueprint,{provenance:true}).schedule('west',4,0).schedule('north',5,0).run(6);
+    const selected=transform(cells[2]), state={blueprint,engine,selected};
+    const {x,y}=selected, x0=camera.x+(x+.5)*camera.scale, y0=camera.y+(y+.5)*camera.scale;
+    const arrow=rotation
+      ? `M${x0+3} ${+(y0-.76*camera.scale).toFixed(4)} L${x0+3} ${+(y0-.42*camera.scale).toFixed(4)}`
+      : `M${+(x0-.76*camera.scale).toFixed(4)} ${y0-3} L${+(x0-.42*camera.scale).toFixed(4)} ${y0-3}`;
+    const frame=render(state);
+    assert.ok(frame.includes(`d="${arrow}"`));
+    assert.match(frame,/>A Arbitration · T1</);
+    assert.match(frame,/>1</);assert.match(frame,/>2</);
+    const order=engine.arbitrations[0].arrivals.map(({x,y})=>`${x},${y}`).join(' → ');
+    assert.ok(chronology(state).hits.some(h=>h.kind==='forensic'&&h.tick===1&&h.description.endsWith(order)));
+  }
+});

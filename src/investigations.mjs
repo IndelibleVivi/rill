@@ -1,5 +1,7 @@
 /** Trusted investigation contracts and bounded experiments. Nothing here executes inside a tile. */
 import { Engine, metrics, validateBlueprint } from './engine.mjs';
+import { compareOutputs, comparisonContract } from './chronicle.mjs';
+import { observePair } from './observation.mjs';
 import { runMaster } from './verify.mjs';
 import { CASES, CONTRACTS } from './investigation-catalog.mjs';
 export { CASES };
@@ -36,16 +38,10 @@ export function simulateInvestigation(bp,inputs,budget,options={}) {
 }
 
 export function compareInvestigationOutputs(left,right,comparison={timing:'sequence'}) {
-  const l=left.filter(o=>!o.port.startsWith('_')),r=right.filter(o=>!o.port.startsWith('_'));
-  const ports=[...new Set([...(comparison.ports??[]),...l.map(o=>o.port),...r.map(o=>o.port)])].sort();
-  const differences=[];
-  for(const port of ports){const a=l.filter(o=>o.port===port),b=r.filter(o=>o.port===port);for(let index=0;index<Math.max(a.length,b.length);index++){
-    const x=a[index],y=b[index];if(!x||!y||x.value!==y.value||(comparison.timing==='exact'&&x.tick!==y.tick)){
-      differences.push({port,index,tick:Math.min(x?.tick??Infinity,y?.tick??Infinity),left:x??null,right:y??null,reason:!x||!y?'missing':x.value!==y.value?'value':'time'});break;
-    }
-  }}
-  differences.sort((a,b)=>a.tick-b.tick||a.port.localeCompare(b.port)||a.index-b.index);
-  return {equal:!differences.length,first:differences[0]??null,differences};
+  // The archived investigation CLI uses "time" and "missing" in its JSON reports.
+  const result=compareOutputs(left,right,comparison);
+  const differences=result.differences.map(d=>({...d,reason:d.reason.startsWith('missing-')?'missing':d.reason==='timing'?'time':d.reason}));
+  return {...result,first:differences[0]??null,differences};
 }
 
 const streams=e=>{const s={};for(const o of e.outputs)if(!o.port.startsWith('_'))(s[o.port]??=[]).push(o.value);return s;};
@@ -130,9 +126,10 @@ export function findWitness(id,bp,reference) {
   const c=getInvestigation(id);validateBlueprint(bp);validateBlueprint(reference);
   const candidates=investigationCandidates(id);let checked=0;
   for(const candidate of candidates){
-    const a=simulateInvestigation(bp,candidate.inputs,candidate.budget),b=simulateInvestigation(reference,candidate.inputs,candidate.budget);checked++;
-    const comparison=compareInvestigationOutputs(a.outputs,b.outputs,c.comparison),faultDifference=!equal(a.faults,b.faults);
-    if(!comparison.equal||faultDifference)return{found:true,inputs:candidate.inputs,budget:candidate.budget,checked,domain:{...c.searchDomain,candidates:candidates.length},minimality:{kind:'first-in-declared-finite-order',earlierCandidatesVerified:checked-1,key:candidate.key,global:false},comparison,faults:{left:a.faults,right:b.faults}};
+    const options={provenance:comparisonContract(c.comparison).matchLineage};
+    const a=simulateInvestigation(bp,candidate.inputs,candidate.budget,options),b=simulateInvestigation(reference,candidate.inputs,candidate.budget,options);checked++;
+    const comparison=observePair(a,b,c.comparison),faultDifference=!equal(a.faults,b.faults);
+    if(comparison.equal===false||faultDifference)return{found:true,inputs:candidate.inputs,budget:candidate.budget,checked,domain:{...c.searchDomain,candidates:candidates.length},minimality:{kind:'first-in-declared-finite-order',earlierCandidatesVerified:checked-1,key:candidate.key,global:false},comparison,faults:{left:a.faults,right:b.faults}};
   }
   return{found:false,inputs:null,budget:c.budget,checked,domain:{...c.searchDomain,candidates:candidates.length},minimality:{kind:'exhausted-declared-finite-domain',global:false},comparison:null};
 }

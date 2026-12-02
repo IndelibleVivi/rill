@@ -1,4 +1,5 @@
 import { TYPES, metrics } from '../engine.mjs';
+import { comparisonContract } from '../chronicle.mjs';
 import { MASTERS, LEVELS } from '../fixtures.mjs';
 import { CASES } from '../investigations.mjs';
 import { materialInfo, probeHint, canUseProbe, glyph } from './materials.mjs';
@@ -218,8 +219,13 @@ export function createPanels(getState,actions){
   function renderExperimentSummary(){
     const s=getState(),{experimentInputs,referenceBlueprint,comparisonRule,showComparison,mode,lastComparison,recordThrough}=s;
     $('schedule-summary').hidden=mode==='sketch'||mode==='investigation';
+    const contract=comparisonContract(comparisonRule);
+    $('comparison-contract').hidden=!referenceBlueprint;
+    for(const input of $('comparison-contract').querySelectorAll('[data-match]'))input.checked=contract[input.dataset.match];
+    const axes=[[contract.matchValue,t('数值','Value')],[contract.matchTick,t('时刻','Tick')],[contract.matchLineage,t('来源','Lineage')]];
+    const selectedAxes=axes.filter(([on])=>on).map(([,name])=>name).join(' · ')||t('仅计数','Count only');
     const last=Math.max(0,...experimentInputs.map(e=>e.at)),count=experimentInputs.length;
-    $('schedule-summary').innerHTML=count?`<span>${t(`${count} 滴`,`${count} ${count===1?'drop':'drops'}`)} · T0–${last}</span><span>${comparisonRule.timing==='exact'?t('值与时刻','Charge &amp; tick'):t('值与顺序','Charge &amp; order')}</span>`
+    $('schedule-summary').innerHTML=count?`<span>${t(`${count} 滴`,`${count} ${count===1?'drop':'drops'}`)} · T0–${last}</span><span>${selectedAxes}</span>`
       :`<span>${t('初始种子 · 闭环','Seeded loop')}</span>`;
     const paired=Boolean(referenceBlueprint&&showComparison);
     document.querySelector('.experiment-bar').hidden=mode==='campaign'&&!referenceBlueprint;
@@ -234,11 +240,20 @@ export function createPanels(getState,actions){
     let comparisonLabel=t('点击刻点回看','Click a mark to rewind');
     if(comparison){
       if(comparison.blocked)comparisonLabel=t('有执行错误','Run stopped with a fault');
+      else if(comparison.reason==='lineage-unavailable')comparisonLabel=t('来源记录截断 · 未定','Lineage truncated · undecided');
+      else if(comparison.reason==='silent-divergence'){
+        const cells=comparison.first.blockedCells||[];
+        const locations=cells.map(c=>`${c.x},${c.y}`).join(' / ');
+        comparisonLabel=!locations?t('静默分歧 · 一路已静止','Silent divergence · one lane settled'):t(`静默分歧 · 阻塞格 ${locations}`,`Silent divergence · blocked at ${locations}`);
+      }else if(comparison.first?.reason==='lineage')comparisonLabel=t(`谱系分歧 · T${comparison.first.tick}`,`Lineage divergence · T${comparison.first.tick}`);
       else if(comparison.pending)comparisonLabel=t('信号仍在途中','Signals still in flight');
       else if(comparison.equal)comparisonLabel=t(`T${recordThrough} · 当前实验一致`,`T${recordThrough} · Outputs agree`);
       else comparisonLabel=t(`首次分歧 · T${comparison.first.tick}`,`First divergence · T${comparison.first.tick}`);
+      if(s.forensicMarks?.reason==='lineage'&&!s.forensicMarks.complete)comparisonLabel+=t(' · 上游证据不完整',' · Partial upstream trace');
     }else if(paired)comparisonLabel=t('拖动菱形，改变到达时刻','Drag diamonds to reschedule inputs');
     $('comparison-label').textContent=comparisonLabel;
+    $('comparison-label').title=comparisonLabel;
+    $('contract-note').textContent=comparison?.reason==='lineage-unavailable'||comparison?.reason==='silent-divergence'||s.forensicMarks?.reason==='lineage'&&!s.forensicMarks.complete?comparisonLabel:'';
     $('comparison-label').classList.toggle('has-divergence',Boolean(comparison?.first));
     $('jump-divergence').hidden=!paired;
     $('jump-divergence').disabled=!comparison?.first;

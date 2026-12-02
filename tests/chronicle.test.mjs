@@ -150,3 +150,57 @@ test('specimen keeps observation horizon distinct from cursor and preserves anno
   const legacy={...specimen};delete legacy.horizon;
   assert.deepEqual(decodeSpecimen(encodeSpecimen(legacy)),legacy);
 });
+
+test('comparison axes are independent, with ordinal presence always required', () => {
+  const left = [{ port: 'x', value: 7, tick: 2 }];
+  const right = [{ port: 'x', value: 9, tick: 8 }];
+  assert.equal(compareOutputs(left,right,{ matchValue: false }).equal, true);
+  assert.equal(compareOutputs(left,right,{ value: false, tick: true }).first.reason, 'timing');
+  assert.equal(compareOutputs(left,right,{ matchValue: true, matchTick: false }).first.reason, 'value');
+  assert.equal(compareOutputs(left,[],{ matchValue: false, matchTick: false, matchLineage: false }).first.reason, 'missing-right');
+  assert.equal(compareOutputs(left,right,{ timing: 'exact', matchTick: false, matchValue: false }).equal, true);
+  assert.throws(() => compareOutputs(left,right,{ value: 'false' }));
+  assert.throws(() => compareOutputs(left,right,{ value: false, matchValue: true }));
+  assert.throws(() => compareOutputs(left,right,{ matchLineage: null }));
+});
+
+test('lineage compares origin sets at global indices and missing metadata cannot mask a known mismatch', () => {
+  const left = [{ port: '_hidden', value: 0, tick: 0 }, { port: 'x', value: 7, tick: 2 }];
+  const right = [{ port: 'x', value: 7, tick: 8 }];
+  const evidence = (...origins) => ({ complete: true, roots: origins.map((origin, tick) => ({ origin, tick, value: tick })) });
+  const rule = { matchLineage: true, ports: ['x'] };
+  const lineage = {
+    left: index => index === 1 ? evidence('b', 'a', 'a') : evidence('unexpected'),
+    right: index => index === 0 ? evidence('a', 'b') : evidence('unexpected'),
+  };
+  assert.equal(compareOutputs(left,right,rule,{ lineage }).equal, true);
+  assert.equal(compareOutputs(left,right,rule).reason, 'lineage-unavailable');
+  const known = compareOutputs([...left, { port: 'x', value: 1, tick: 9 }], [...right, { port: 'x', value: 2, tick: 9 }], rule);
+  assert.equal(known.equal, false);
+  assert.equal(known.first.index, 1);
+  assert.equal(known.first.reason, 'value');
+});
+
+test('RILLX1 reads bytes produced by the original encoder and round trips optional v3 settings', () => {
+  const legacyCode = 'RILLX1:eyJ2IjoxLCJiIjoiUklMTDE6ZXlKMklqb3hMQ0ozSWpveUxDSm9Jam94TENKaklqcGJXekFzTUN3d0xEQXNiblZzYkN3aVlTSmRMRnN4TERBc01URXNNQ3h1ZFd4c0xDSjRJbDFkTENKeklqcGJYU3dpYlNJNmUzMTkuNWYyZGJjOGIiLCJyIjpudWxsLCJpIjpbWyJhIiwwLDRdXSwiYyI6eyJ0aW1pbmciOiJleGFjdCIsInBvcnRzIjpbIngiXX0sInQiOiLml6flrp7pqowiLCJuIjoi5pen5pyt6K6wIiwidSI6NSwiaCI6Nn0.be138b75';
+  const original = decodeSpecimen(legacyCode);
+  assert.deepEqual(original.comparison, { timing: 'exact', ports: ['x'] });
+  assert.deepEqual(original.inputs, [{ port: 'a', value: 0, at: 4 }]);
+  assert.equal(original.title, '旧实验');
+  assert.equal(original.note, '旧札记');
+  assert.equal(original.cursor, 5);
+  assert.equal(original.horizon, 6);
+  assert.equal(encodeSpecimen(original), legacyCode);
+  const instrument = { enabled: true, bindings: [{ port: 'x', pitch: 0 }, { x: 0, y: 0, pitch: 4 }], pitchMode: 'value' };
+  const specimen = { ...original, comparison: { value: false, tick: false, lineage: true, ports: ['x'] }, instrument };
+  const v3Code = encodeSpecimen(specimen);
+  assert.match(v3Code, /^RILLX1:/);
+  assert.deepEqual(decodeSpecimen(v3Code), {
+    ...specimen, comparison: { matchValue: false, matchTick: false, matchLineage: true, ports: ['x'] },
+  });
+  for (const bindings of [
+    [{ port: 'a', pitch: 0 }], [{ x: 2, y: 0, pitch: 1 }], [{ port: 'x', pitch: 5 }],
+    [{ port: 'x', pitch: 0, x: 0 }], [{ port: 'x', pitch: 1 }, { port: 'x', pitch: 2 }],
+    [...instrument.bindings, { x: 1, y: 0, pitch: 2 }, { x: 0, y: 0, pitch: 2 }],
+  ]) assert.throws(() => encodeSpecimen({ ...specimen, instrument: { ...instrument, bindings } }));
+});

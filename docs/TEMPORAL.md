@@ -1,4 +1,4 @@
-# RILL 2 — 执行证据、回溯与实验标本
+# RILL 3 — 执行证据、回溯与实验标本
 
 本层观察、保存和重新执行 RILL 1 的十二种材料；没有新增材料，也不改变 FIFO 配对、传播时钟或非负整数域。`src/engine.mjs` 仍是浏览器和 CLI 共用的唯一物理执行器。`src/chronicle.mjs` 提供回溯、输出比较和实验传输。
 
@@ -96,33 +96,24 @@ const engine = session.engine;
 
 输入数组的顺序被保留。同一井、同一 tick 的多个注入按安排顺序进入 FIFO。观察来源编号也遵从这个顺序。
 
-## 四、比较合同
+## 四、比较合同与静止态
 
 ```js
-compareOutputs(left.outputs, right.outputs, {
-  timing: 'sequence', // 或 'exact'
-  ports: ['out']     // 可省略；默认比较全部非 _ 排流口
+const result = observePair(leftEngine, rightEngine, {
+  matchValue: true,
+  matchTick: false,
+  matchLineage: true,
+  ports: ['out']
 });
 ```
 
-`sequence` 按每个出口的第 0、1、2……次收集比较数值，不要求不同出口的全局先后相同，也不要求绝对时间相同。
+两机在同名出口按收集次序对齐。未选 `ports` 时比较所有公开出口。三个开关各自比较数值、抵达 tick、根发射身份集合。全部关闭时仍比较每个出口的滴数。旧合同 `sequence` 默认为仅比较数值，`exact` 同时比较数值与 tick。比较原始输出数组可用 `compareOutputs`，开启谱系的工作台和案件通过 `observePair` 取得两侧执行器的证据。
 
-`exact` 在每出口的同序号数值之外，还要求 tick 相同。周期、相位与截止时间挑战应明确使用这个合同。
+`engine.outputLineage(i)` 读取第 i 次收集的根来源。每次外部输入在安排时取得端口内唯一帧号，来源另记它从源井真正发出的 tick。两次容量为 7 的发射可以具有不同身份。合流与放行会保留实际消费的两路祖先，回声的副本共享同一个根。详细路径有独立的保留窗口。每次实验最多记录 65,536 次根发射，每条因果集合最多保留 32 个不同根。触及上限的输出返回 `complete: false`。当合同依赖缺失的证据，观察结果为 `lineage-unavailable`。
 
-返回值为 `{equal,first,differences,leftCount,rightCount,comparison}`。每个出口最多返回它的第一个不一致，原因可能是 `value`、`timing`、`missing-left` 或 `missing-right`。`first.tick` 是对应事件中较早的显示定位点；`observedAt` 是已有事件中较晚的时刻。缺失事件应在声明的执行预算结束后解释，运行中的暂时缺失还不能证明永远不会到达。
+引擎的 `quiescence()` 在没有源预约、在途投递、延迟释放和就绪节点时报告静止。在静止机内仍有珠滴的格子列于 `blockedCells`。另一侧已经到达的珠滴可以证明静默分歧。仍可能补足的尾项保存在 `pendingDifferences`，执行错误单独报告 `fault`。`first.tick` 定位已有输出，`first.observedAt` 记录比较证据成立的时刻。要重演证据，请将游标移至 `observedAt + 1`。
 
-比较函数不读取输入帧，也不会因为两个数值相同就推断它们拥有同一来源。相同数值的换序可能对指定输出合同不可观察；来源轨迹可支持调查，关卡应另行使用能够区分数据轮次的输入。空输出彼此相等也不等于完成任务，可信关卡验收仍需检查所需输出、错误、预算与资源状态。
-
-### 当前观察能够支持什么结论
-
-工作台使用 `src/observation.mjs` 的 `observePair(leftEngine, rightEngine, rule)` 解释同一观察时刻的实际执行器。底层 `compareOutputs` 仍保留纯输出比较的用途。
-
-- 任一分支发生物理错误：`blocked: true`、`equal: null`、`first: null`，原因是 `fault`。两个失败机器留下的空数组不构成成功一致。
-- `sequence` 合同仅发现缺失的末尾输出，同时仍有活动、未来预约或等待中的珠滴：`pending: true`、`equal: null`、`first: null`，原因是 `incomplete-prefix`。这是尚未观察完整的序列。
-- 已观察到同一出口同一 ordinal 的数值不同：分歧已经成立。其他珠滴尚未到齐不会撤回该证据。尚未确认的缺失项放在 `pendingDifferences` 中，首次明确分歧定位到真正的数值差异。
-- `exact` 合同比较抵达时刻；两个分支都已经处理过目标时刻时，一侧尚未按时抵达就构成该有限时间合同的差异，即使持续回路仍有珠滴在运动。
-
-本层只读取执行器，不推进时钟、不补造输出。`tests/observation.test.mjs` 固定了实际出现过的界面反例：第三关普通输入在 T141、第四关普通输入在 T388 看似缺少一滴，延长观察后序列其实一致；它们不能获得找到反例的进度。测试也确认同两关的真实换序能在后续珠滴仍在飞行时被认定，以及第五关的相位异常在 22 tick 的共同观察范围中确实成立。
+双轨工作台的「寻找反例」在副本上试原始输入、共同空闲入口的一次注入，以及单次输入的时刻或数值 ±1。每次最多试 24 组，窗口最多 2,048 拍，每机每组最多发射 32,768 次。返回结果给出已试范围内最早能见证分歧的游标，未定项单列。案件档案的提示还保留各案作者声明的输入族。
 
 ## 五、实验标本
 
@@ -134,7 +125,8 @@ compareOutputs(left.outputs, right.outputs, {
   blueprint,          // 当前分支
   reference,          // 可选对照分支
   inputs: [{port, value, at}],
-  comparison: {timing: 'sequence', ports: ['out']},
+  comparison: {matchValue: true, matchTick: false, matchLineage: true, ports: ['out']},
+  instrument: {enabled: true, pitchMode: 'channel', bindings: [{port: 'out', pitch: 0}]},
   title: '一次追越',
   note: '保留输入值，仅缩短两次注入间隔。',
   cursor: 120,
@@ -143,6 +135,8 @@ compareOutputs(left.outputs, right.outputs, {
 ```
 
 `encodeSpecimen` 使用既有 RILL1 蓝图编码、UTF-8、Base64URL 与 FNV-1a 校验和包装。`decodeSpecimen` 验证格式、输入端口、数值、比较口、容量和注释长度。蓝图按既有编码规则归一化，缺省 `meta` 会成为空对象。
+
+`instrument` 为可选读数设置。一至三个出口或探针格可独立绑定音级 0–4，`pitchMode` 接受 `channel` 或 `value`。缺失配置时，工作台采用当前网格的默认设置。
 
 标本最多 4 MB、4096 条外部输入；标题最多 120 字符，注释最多 4000 字符；光标与输入时刻最大 1000000。可选 `horizon` 将观察预算与当前光标分开保存；旧标本没有这个字段时仍可读入。工作台若采用更小运行预算，应明确拒绝超限输入，不能悄悄截短标本。标本不包含可信的已算结果、获胜标记、保存状态或执行历史；这些字段会被拒绝。打开后从材料和输入重新产生轨迹。校验和用于发现损坏，不是签名或防篡改证明。
 

@@ -4,6 +4,8 @@
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+import re
 from pathlib import Path
 from threading import Thread
 
@@ -134,6 +136,113 @@ def check_web(browser, base, viewport, locale, file):
         context.close()
 
 
+def import_experiment(page, locale, title, blueprint, reference, inputs, horizon):
+    page.locator("#tab-specimens").click()
+    page.locator("#cabinet-import").click()
+    check_view(page, locale, "#modal")
+    specimen = {
+        "format": "rill-experiment/1",
+        "title": title,
+        "blueprint": blueprint,
+        "reference": reference,
+        "inputs": inputs,
+        "comparison": {"timing": "sequence", "ports": ["out"]},
+        "horizon": horizon,
+        "cursor": horizon,
+    }
+    page.locator("#blueprint-code").fill(json.dumps(specimen))
+    page.locator("#do-import").click()
+    expect(page.locator("#modal")).to_be_hidden()
+    expect(page.locator("#work-name")).to_have_text(title)
+
+
+def check_forensics(page, dist, locale):
+    blueprint, reference = [
+        json.loads((dist / "investigations" / f"03-overtake.{variant}.json").read_text())
+        for variant in ("faulty", "reference")
+    ]
+    inputs = [
+        {"port": port, "value": value, "at": 0}
+        for port, value in [("data", 7), ("choice", 1), ("data", 7), ("choice", 0)]
+    ]
+    import_experiment(page, locale, "Paired sevens", blueprint, reference, inputs, 72)
+    assert page.evaluate("RILL_INSPECT().comparison.equal") is True
+    assert page.evaluate(
+        "RILL_INSPECT().outputs.filter(o => o.port === 'out').map(o => o.value)"
+    ) == [7, 7]
+
+    page.locator('[data-match="matchLineage"]').check()
+    page.wait_for_function("RILL_INSPECT().comparison.first?.reason === 'lineage'")
+    page.wait_for_function("""() => {
+        const hits = RILL_INSPECT().studio.timelineHits;
+        return ["a", "b"].every(branch =>
+            hits.some(hit => hit.kind === "forensic" && hit.branch === branch));
+    }""", timeout=3000)
+    state = page.evaluate("RILL_INSPECT()")
+    marks = state["forensicMarks"]
+    assert marks["complete"]
+    for branch, ordinal in [("a", 1), ("b", 0)]:
+        origins = {f"choice#{ordinal}", f"data#{ordinal}"}
+        assert {root["origin"] for root in marks["roots"][branch]} == origins
+        upstream = marks["operations"][branch]
+        assert upstream["kind"] == "emit" and upstream["tick"] < marks["later"][branch]["tick"]
+        descriptions = [
+            hit["description"] for hit in state["studio"]["timelineHits"]
+            if hit["kind"] == "forensic" and hit["branch"] == branch
+        ]
+        assert all(any(origin in text for text in descriptions) for origin in origins), descriptions
+        assert any(f"{upstream['x']},{upstream['y']}" in text for text in descriptions)
+
+    page.locator("#jump-divergence").click()
+    expect(page.locator("#divergence-reading")).to_be_visible()
+    for branch, ordinal in [("a", 1), ("b", 0)]:
+        reading = page.locator(f"#divergence-{branch}")
+        expect(reading.locator("strong")).to_have_text("7")
+        reading.click()
+        page.locator("#divergence-events").click()
+        check_view(page, locale, "#modal")
+        roots = page.locator("#modal-content li b")
+        expect(roots).to_have_count(2)
+        assert set(roots.all_inner_texts()) == {f"choice#{ordinal}", f"data#{ordinal}"}
+        expect(page.locator(".ancestry-list button").first).to_be_visible()
+        page.locator("#modal-close").click()
+    check_view(page, locale, "#app")
+
+    with page.expect_event("worker") as probe:
+        page.locator("#probe-divergence").click()
+    assert probe.value.url.startswith("blob:")
+    expect(page.locator("#probe-result")).to_have_text(
+        re.compile(r"最早见证 T\d+ · \d+ 组输入 · 上限 \d+ 拍" if locale == "zh-CN"
+                   else r"Earliest witness T\d+ · \d+ schedules · \d+-tick bound")
+    )
+    assert page.evaluate("RILL_INSPECT().comparison.equal") is False
+
+    cells = [
+        {"x": 0, "y": 2, "type": "source", "dir": 0, "label": "data"},
+        {"x": 1, "y": 2, "type": "track", "dir": 0},
+        {"x": 2, "y": 2, "type": "sink", "dir": 0, "label": "out"},
+    ]
+    blueprint = {"format": "rill/1", "width": 6, "height": 6, "cells": cells, "seeds": []}
+    reference = {**blueprint, "cells": [cells[0], {**cells[1], "type": "hold"}, cells[2]]}
+    import_experiment(
+        page, locale, "Zero arrives or waits", blueprint, reference,
+        [{"port": "data", "value": 0, "at": 0}], 12,
+    )
+    page.wait_for_function("RILL_INSPECT().comparison.first?.reason === 'silent-divergence'")
+    state = page.evaluate("RILL_INSPECT()")
+    first = state["comparison"]["first"]
+    assert first["tick"] == first["observedAt"] == 2
+    assert first["left"]["value"] == 0 and first["right"] is None
+    assert state["forensicMarks"]["blockedCells"] == [
+        {"x": 1, "y": 2, "type": "hold", "tick": 2,
+         "waitingSides": [2], "missingSides": [3], "branch": "b"}
+    ]
+    page.locator("#jump-divergence").click()
+    expect(page.locator("#divergence-a strong")).to_have_text("0")
+    expect(page.locator("#divergence-b")).to_be_disabled()
+    check_view(page, locale, "#app")
+
+
 def check_offline(browser, dist, viewport, locale, file):
     url = (dist / file).as_uri()
     context = browser.new_context(viewport=viewport, offline=True, reduced_motion="reduce")
@@ -141,6 +250,7 @@ def check_offline(browser, dist, viewport, locale, file):
         page, errors = new_page(context, (url, "blob:", "data:"))
         page.goto(url)
         check_workbench(page, locale)
+        check_forensics(page, dist, locale)
         assert not errors, errors
     except Exception as error:
         if errors:
@@ -176,7 +286,7 @@ def main():
                         check_web(browser, base, viewport, locale, web)
                         print(f"PASS {locale} web {viewport['width']}px", flush=True)
                     check_offline(browser, dist, desktop, locale, offline)
-                    print(f"PASS {locale} offline {offline}", flush=True)
+                    print(f"PASS {locale} offline {offline} (workbench and forensics)", flush=True)
         finally:
             server.shutdown()
             thread.join()

@@ -44,8 +44,8 @@ export function createDialogs(getState, actions) {
   }
 
   function showSpecimenExport(){
-    const {blueprint,referenceBlueprint,experimentInputs,comparisonRule,experimentTitle,experimentNote,engine,experimentHorizon,recordThrough}=getState();
-    let specimen={format:'rill-experiment/1',blueprint:copy(blueprint),...(referenceBlueprint?{reference:copy(referenceBlueprint)}:{}),inputs:copy(experimentInputs),comparison:copy(comparisonRule),title:experimentTitle||$('work-name').textContent,note:experimentNote,cursor:engine.tick,horizon:Math.max(experimentHorizon,engine.tick,recordThrough)};
+    const {blueprint,referenceBlueprint,experimentInputs,comparisonRule,experimentTitle,experimentNote,engine,experimentHorizon,recordThrough,instrument}=getState();
+    let specimen={format:'rill-experiment/1',blueprint:copy(blueprint),...(referenceBlueprint?{reference:copy(referenceBlueprint)}:{}),inputs:copy(experimentInputs),comparison:copy(comparisonRule),...(instrument?{instrument:copy(instrument)}:{}),title:experimentTitle||$('work-name').textContent,note:experimentNote,cursor:engine.tick,horizon:Math.max(experimentHorizon,engine.tick,recordThrough)};
     openModal('EXPERIMENT SPECIMEN / PORTABLE EVIDENCE',`<h2>${t("把这次发现也带走。","Take this discovery with you.")}</h2><p>${t("标本保存实际蓝图、已固定的对照、输入时序和比较规则。再次打开时重新执行。你可以写下猜想，或留一条线索给下一位调查者。","A specimen keeps the blueprint, any pinned reference, the input schedule and comparison rules. Reopen it to run the experiment again. Leave a hypothesis in your notes, or a clue for the next investigator.")}</p><label class="specimen-title">${t("标本名称","Specimen title")}<input id="specimen-title" aria-label="${t("标本名称","Specimen title")}" maxlength="120" value="${escapeHTML(specimen.title)}"></label><label class="specimen-note">${t("调查札记","Investigation notes")}<textarea id="specimen-note" aria-label="${t("标本注释","Specimen notes")}" maxlength="4000" placeholder="${t("我改变了什么，观察到了什么……","What I changed, what I observed…")}">${escapeHTML(experimentNote)}</textarea></label><p id="specimen-error" class="quiet-note" role="status" hidden></p><textarea id="specimen-code" readonly aria-label="${t("实验标本紧凑码","Experiment specimen compact code")}"></textarea><div class="modal-actions"><button id="copy-specimen">${t("复制标本","Copy specimen")}</button><button id="download-specimen">${t("下载标本 JSON","Download specimen JSON")}</button></div>`);
     const refresh=()=>{
       try{
@@ -104,7 +104,19 @@ export function createDialogs(getState, actions) {
     $('cabinet-export').onclick=showSpecimenExport;$('cabinet-import').onclick=()=>showTransfer(true);$('cabinet-blueprint').onclick=()=>showTransfer(false);$('cabinet-sketch').onclick=actions.newSketch;
   }
 
-  function showEvidenceDetails(){const {evidence}=getState();if(!evidence)return;const saved=evidence;openModal('PROVENANCE / REAL EVENTS',`<h2>${t("这滴的来处","Where this droplet came from")}</h2><p>${saved.branch.toUpperCase()} · ${escapeHTML(saved.output.port)} = ${saved.output.value} · T ${saved.output.tick}</p><p>${saved.complete?t('以下关系都来自引擎的实际消耗与产生记录。',"Every relationship below comes from the engine’s actual consumption and production records."):t('保留窗口之外的历史没有补画。以下仅展示仍可证明的部分。',"History outside the retained window has not been reconstructed. Only relationships still supported by evidence appear below.")}</p><div class="ancestry-list">${saved.events.slice(-150).map(e=>`<button data-evidence-id="${e.id}"><span>T ${e.tick}</span><b>${escapeHTML(e.kind==='input'?e.port:(e.type ? materialInfo(e.type)?.name : null)||e.kind)}</b><span>${e.value??'—'}</span></button>`).join('')}</div>`);for(const b of $('modal-content').querySelectorAll('[data-evidence-id]'))b.onclick=()=>{const e=saved.events.find(e=>e.id===+b.dataset.evidenceId);actions.revisitEvidence(e);};}
+  function showEvidenceDetails(){
+    const {evidence}=getState();
+    if(!evidence)return;
+    const {output,lineage,events}=evidence;
+    const roots=(lineage?.roots??[]).map(r=>`<li><b>${escapeHTML(r.origin)}</b> · T${r.tick} · (${r.x}, ${r.y})</li>`).join('');
+    openModal('PROVENANCE / REAL EVENTS',`<h2>${t('这滴的来处','Where this droplet came from')}</h2>
+      <p>${evidence.branch.toUpperCase()} · ${escapeHTML(output.port)} = ${output.value} · T${output.tick}</p>
+      <h3>${t('根发射','Root emissions')}</h3>
+      ${roots?`<ul>${roots}</ul>`:`<p>${t('根来源记录已截断。','Root lineage is unavailable.')}</p>`}
+      ${evidence.complete?'':`<p>${t('详细路径已截断。','The detailed path is truncated.')}</p>`}
+      <div class="ancestry-list">${events.slice(-150).map(e=>`<button data-evidence-id="${e.id}"><span>T ${e.tick}</span><b>${escapeHTML(e.kind==='input'?e.port:materialInfo(e.type)?.name||e.kind)}</b><span>${e.value}</span></button>`).join('')}</div>`);
+    for(const b of $('modal-content').querySelectorAll('[data-evidence-id]'))b.onclick=()=>actions.revisitEvidence(events.find(e=>e.id===+b.dataset.evidenceId));
+  }
 
   function showVerification(result,{success,total,passed,metrics:m,id,onward}){
     const {blueprint}=getState();

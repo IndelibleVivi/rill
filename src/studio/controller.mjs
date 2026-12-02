@@ -9,14 +9,15 @@ import { createChronograph } from './chronograph.mjs';
 import { createStroke } from './strokes.mjs';
 import { createAtmosphere } from './atmosphere.mjs';
 import { campaignTrial } from './trial.mjs';
-import { outputIndexAtOrdinal, outputAncestry, traceOperation, witnessHorizon } from './evidence.mjs';
+import { forensicMarks, outputIndexAtOrdinal, outputAncestry, traceOperation, witnessHorizon } from './evidence.mjs';
 import { createHome } from './home.mjs';
 import { readStudioRoute, workbenchLink } from './routes.mjs';
 import { Engine, TYPES, DIRS, metrics, validateBlueprint } from '../engine.mjs';
 import { MASTERS, LEVELS } from '../fixtures.mjs';
 import { runMaster, runLevel } from '../verify.mjs';
-import { ReplaySession, compareOutputs, encodeSpecimen, decodeSpecimen } from '../chronicle.mjs';
+import { ReplaySession, comparisonContract, encodeSpecimen, decodeSpecimen } from '../chronicle.mjs';
 import { CASES, runInvestigation } from '../investigations.mjs';
+import { boundedProbe } from '../divergence-probe.mjs';
 import { observePair } from '../observation.mjs';
 
 const $ = id => document.getElementById(id);
@@ -31,7 +32,13 @@ let probes=[],completed={},drafts={},toastTimer=null,gesture=null,pendingDemo=fa
 let replay=null,referenceReplay=null,referenceBlueprint=null,experimentInputs=[],comparisonRule={timing:'sequence'},showComparison=true;
 let recordA=[],recordB=[],recordThrough=0,lastComparison=null,caseProgress={},experimentDrafts={},evidence=null;
 let experimentHorizon=160,phasePalimpsest=false,lastVerification=null,experimentNote='',customExperimentTitle=null,seekTimer=null,frameMeasurements=[];
-let editTransaction=null;
+let editTransaction=null, comparisonMarks=null, instrument=null, probeJob=null;
+function cancelProbe() {
+  probeJob?.terminate();
+  probeJob=null;
+  $('probe-divergence').disabled=false;
+  $('probe-result').textContent='';
+}
 try{caseProgress=JSON.parse(localStorage.getItem('rill-cases-v2')||'{}');experimentDrafts=JSON.parse(localStorage.getItem('rill-experiments-v2')||'{}');}catch{}
 try{completed=JSON.parse(localStorage.getItem('rill-completed-v1')||'{}');drafts=JSON.parse(localStorage.getItem('rill-drafts-v1')||'{}');}catch{}
 const data=globalThis.RILL_DATA||{};
@@ -50,7 +57,7 @@ let layout={islands:{},scene:null},cameraFitted=true;
 const isFirstDrop=()=>mode==='campaign'&&entry?.id===LEVELS[0].id;
 const currentTrial=()=>mode==='campaign'?campaignTrial(engine,blueprint):null;
 const experimentTitle=()=>customExperimentTitle??entryText(entry,'title')??t('无题实验','Untitled Experiment');
-function studioState(){return {blueprint,engine,referenceEngine:referenceReplay?.engine,referenceBlueprint,camera,width:canvasW,height:canvasH,running,speed:speeds[+$('speed').value],lastStepAt,heat,labels,phaseView,phasePalimpsest,evidence,drawing:drag?.kind==='stroke',probes,selected,hovered,currentTool,brushDir,mode,entry,showComparison,lastComparison,recordA,recordB,recordThrough,repairMode,theme,english:isEnglish(),reducedMotion,sceneRect:layout.scene,cameraFitted,firstDropGuide:isFirstDrop()&&(!firstDropGuideDismissed&&!blueprint.cells.some(c=>c.type==='track')||guideFadeAt!==null),guideFadeAt,experimentHorizon,experimentInputs,comparisonRule,completed,caseProgress,modified,inputsDirty,verifying,introActive,atmosphereEnabled,atmosphere:atmosphere.snapshot(),placementAllowed:!!hovered&&!locked(hovered.x,hovered.y)&&allowed(currentTool)};}
+function studioState(){return {blueprint,engine,referenceEngine:referenceReplay?.engine,referenceBlueprint,camera,width:canvasW,height:canvasH,running,speed:speeds[+$('speed').value],lastStepAt,heat,labels,phaseView,phasePalimpsest,evidence,drawing:drag?.kind==='stroke',probes,selected,hovered,currentTool,brushDir,mode,entry,showComparison,lastComparison,recordA,recordB,recordThrough,repairMode,theme,english:isEnglish(),reducedMotion,sceneRect:layout.scene,cameraFitted,firstDropGuide:isFirstDrop()&&(!firstDropGuideDismissed&&!blueprint.cells.some(c=>c.type==='track')||guideFadeAt!==null),guideFadeAt,experimentHorizon,experimentInputs,comparisonRule,forensicMarks:comparisonMarks,instrument,completed,caseProgress,modified,inputsDirty,verifying,introActive,atmosphereEnabled,atmosphere:atmosphere.snapshot(),placementAllowed:!!hovered&&!locked(hovered.x,hovered.y)&&allowed(currentTool)};}
 const panels=createPanels(studioState,{loadEntry,allowed,getBlueprint,notify,toggleProbe,locked,showCaseHint,enterRepair,focusPatch,showCaseReference,restartCase,positionInspector,clearEvidence,showEvidenceDetails,
   traceDivergence,locateDivergenceOperation,dismissDivergence,
   selectTool,changeInput,inspectTrial,rotateBrush:rotate,
@@ -182,7 +189,7 @@ function notify(message,visual=true){
   clearTimeout(toastTimer);
   if(visual)toastTimer=setTimeout(()=>toast.classList.remove('visible'),3300);
 }
-function persist(){try{drafts[storageKey()]=blueprint;localStorage.setItem('rill-drafts-v1',JSON.stringify(drafts));experimentDrafts[storageKey()]={inputs:experimentInputs,reference:mode==='investigation'?null:referenceBlueprint,comparison:comparisonRule,horizon:experimentHorizon,customTitle:customExperimentTitle,note:experimentNote};localStorage.setItem('rill-experiments-v2',JSON.stringify(experimentDrafts));}catch{}}
+function persist(){try{drafts[storageKey()]=blueprint;localStorage.setItem('rill-drafts-v1',JSON.stringify(drafts));experimentDrafts[storageKey()]={inputs:experimentInputs,reference:mode==='investigation'?null:referenceBlueprint,comparison:comparisonRule,instrument,horizon:experimentHorizon,customTitle:customExperimentTitle,note:experimentNote};localStorage.setItem('rill-experiments-v2',JSON.stringify(experimentDrafts));}catch{}}
 function saveCaseProgress(){try{localStorage.setItem('rill-cases-v2',JSON.stringify(caseProgress));}catch{}}
 function openModal(kicker,html){
   clearTimeout(toastTimer);
@@ -229,6 +236,7 @@ function demoEvents(){
   return (samples[entry.kind]||[]).map(([port,value,at])=>({port,value,at}));
 }
 function resetEngine(useDemo=true){
+  cancelProbe();
   introActive=false;document.body.dataset.intro='false';setRunning(false);clearTimeout(seekTimer);
   try{
     const inlets=new Set(blueprint.cells.filter(c=>c.type==='source').map(c=>c.label));
@@ -248,7 +256,7 @@ function resetEngine(useDemo=true){
     replay=nextReplay;referenceReplay=nextReference;engine=nextReplay.engine;editTransaction=null;
     if(!useDemo)experimentInputs=[];pendingDemo=useDemo&&inputs.length>0;
   }catch(e){notify(e.message);return false;}
-  recordA=[];recordB=[];recordThrough=0;lastComparison=null;evidence=null;lastVerification=null;
+  recordA=[];recordB=[];recordThrough=0;lastComparison=null;comparisonMarks=null;evidence=null;lastVerification=null;
   lastStepAt=performance.now();$('fault-banner').hidden=true;drawDirty=uiDirty=true;updateState();renderExperimentSummary();renderEvidence();renderInputs();return true;
 }
 
@@ -277,7 +285,8 @@ function loadEntry(nextMode,nextEntry,{reference=false,fresh=false,updateLocatio
   if(!fresh&&!reference&&drafts[storageKey()]){try{validateBlueprint(drafts[storageKey()]);blueprint=copy(drafts[storageKey()]);}catch{}}
   experimentInputs=copy(demoEvents());referenceBlueprint=mode==='investigation'?getBlueprint(entry.referenceFile):null;comparisonRule=copy(entry?.comparison||{timing:'sequence'});experimentHorizon=(mode==='investigation'?entry.ordinaryBudget:entry?.budget)||160;
   const saved=experimentDrafts[storageKey()];
-  if(!fresh&&!reference&&saved){if(Array.isArray(saved.inputs))experimentInputs=copy(saved.inputs);if(mode!=='investigation'){referenceBlueprint=saved.reference||null;comparisonRule=saved.comparison||comparisonRule;}experimentHorizon=saved.horizon||experimentHorizon;}
+  if(!fresh&&!reference&&saved){if(Array.isArray(saved.inputs))experimentInputs=copy(saved.inputs);if(mode!=='investigation')referenceBlueprint=saved.reference||null;comparisonRule=saved.comparison||comparisonRule;experimentHorizon=saved.horizon||experimentHorizon;}
+  instrument=(!fresh&&saved?.instrument)||null;
   phasePalimpsest=false;showComparison=true;customExperimentTitle=fresh?null:savedTitle(saved,entry);experimentNote=(!fresh&&saved?.note)||'';clearTimeout(seekTimer);
   $('work-kicker').textContent=mode==='investigation'?`CASE / ${String(CASES.indexOf(entry)+1).padStart(2,'0')}`:mode==='master'?`MASTER / ${String(MASTERS.indexOf(entry)+1).padStart(2,'0')}`:mode==='campaign'?`CAMPAIGN / ${String(LEVELS.indexOf(entry)+1).padStart(2,'0')}`:'OPEN LAB';
   $('work-name').textContent=experimentTitle();
@@ -318,6 +327,7 @@ function applyLocation(){
     claimControl();
     setRunning(false);
     clearTimeout(seekTimer);
+    cancelProbe();
     onHome=true;
     $('app').hidden=true;
     home.show(route.section,focus,previous);
@@ -389,7 +399,7 @@ function inject(){
     nextReplay.seek(cursor);if(nextReference)nextReference.seek(cursor);
     setRunning(false);clearTimeout(seekTimer);
     experimentInputs=nextInputs;replay=nextReplay;referenceReplay=nextReference;engine=nextReplay.engine;pendingDemo=false;
-    recordA=[];recordB=[];recordThrough=0;lastComparison=null;evidence=null;
+    recordA=[];recordB=[];recordThrough=0;lastComparison=null;comparisonMarks=null;evidence=null;
     const count=values.length;
     persist();renderInputs();renderExperimentSummary();renderEvidence();updateState();notify(t(`已安排 ${count} 滴信号 · T ${at}`,`Scheduled ${count} ${count===1?'drop':'drops'} at T ${at}.`));drawDirty=uiDirty=true;
   }catch(e){notify(e.message);}
@@ -473,15 +483,21 @@ function drawTimeline(){chronograph.draw();}
 function advance(count=1){
   if(!engine)return;for(let i=0;i<count;i++){
     if(engine.tick>=replay.options.maxTick){setRunning(false);notify(t('已到本次实验的 100000 拍界限。可以复位或保存标本。',"Reached the 100,000-tick limit. Reset the run or save a specimen."));break;}
+    const beforeCount=engine.outputs.length+(referenceReplay?.engine.outputs.length||0);
+    const beforeIdle=engine.idle(),beforeRefIdle=referenceReplay?.engine.idle();
     const beforeEvent=engine.journal?.at(-1)?.id||0;replay.step(1);engine=replay.engine;foley.consume({engine,events:engine.journal.filter(e=>e.id>beforeEvent),speed:speeds[+$('speed').value],running});if(referenceReplay)referenceReplay.seek(engine.tick);pendingDemo=false;lastStepAt=performance.now();
-    if(engine.faults.length){setRunning(false);break;}
+    if(referenceReplay&&(engine.outputs.length+referenceReplay.engine.outputs.length!==beforeCount||beforeIdle!==engine.idle()||beforeRefIdle!==referenceReplay.engine.idle()||engine.halted||referenceReplay.engine.halted)){
+      recordComparison();
+      renderExperimentSummary();
+    }
+    if(engine.faults.length||referenceReplay?.engine.faults.length){setRunning(false);break;}
     if(engine.idle()&&(!referenceReplay||referenceReplay.engine.idle())){setRunning(false);finishExperiment();break;}
     if((mode==='investigation'||introActive)&&engine.tick>=experimentHorizon){setRunning(false);finishExperiment();break;}
   }drawDirty=uiDirty=true;
 }
 function updateState(){
   if(!engine)return;const s=engine.snapshot();$('tick-label').textContent=`T ${String(engine.tick).padStart(6,'0')}`;
-  const label=$('run-state');label.textContent=engine.faults.length?'FAULT':running?'FLOWING':engine.tick===0?'READY':engine.idle()?(s.waiting?'WAITING':'SETTLED'):'PAUSED';label.className=`state-indicator ${running?'live':''} ${engine.faults.length?'error':''}`;
+  const label=$('run-state');label.textContent=engine.faults.length?'FAULT':running?'FLOWING':engine.tick===0?'READY':engine.idle()?(s.waiting?t('静止缺流','STARVED'):t('已静止','SETTLED')):'PAUSED';label.className=`state-indicator ${running?'live':''} ${engine.faults.length?'error':''}`;
   const fault=engine.faults[0],banner=$('fault-banner');
   banner.hidden=mode==='campaign'||!fault;
   if(!banner.hidden)banner.textContent=`T ${fault.tick} · ${fault.code}${fault.x!=null?` @ ${fault.x},${fault.y}`:''} — ${fault.message}`;
@@ -645,16 +661,36 @@ function seekClock(tick){
   }
   catch(e){notify(e.message);}
 }
-function finishExperiment(){
-  introActive=false;document.body.dataset.intro='false';inputsDirty=false;recordA=copy(engine.outputs);recordB=copy(referenceReplay?.engine.outputs||[]);recordThrough=engine.tick;
+function recordComparison() {
+  recordA=engine.outputs.slice();
+  recordB=referenceReplay?.engine.outputs.slice()??[];
+  recordThrough=engine.tick;
   lastComparison=referenceReplay?observePair(engine,referenceReplay.engine,comparisonRule):null;
+  const first=lastComparison?.first;
+  comparisonMarks=first?forensicMarks(engine,referenceReplay.engine,first):null;
+  if(first&&!divergenceAnnounced){foley.divergence();divergenceAnnounced=true;}
+}
+function finishExperiment(){
+  introActive=false;document.body.dataset.intro='false';inputsDirty=false;
+  recordComparison();
   if(evidence?.comparison)clearEvidence();
   if(mode==='investigation'&&experimentInputs.length<=4096&&lastComparison?.equal===false&&!lastComparison.blocked){
-    const original=new Engine(getBlueprint(entry.file)),reference=new Engine(getBlueprint(entry.referenceFile));
-    try{for(const e of experimentInputs){original.schedule(e.port,e.value,e.at);reference.schedule(e.port,e.value,e.at);}const horizon=witnessHorizon(entry,experimentInputs);original.run(horizon);reference.run(horizon);const cmp=compareOutputs(original.outputs,reference.outputs,entry.comparison);if(!original.faults.length&&!reference.faults.length&&!cmp.equal&&(entry.comparison.timing==='exact'||[original,reference].every(e=>e.idle()&&e.snapshot().waiting===0&&e.snapshot().pending===0))){const old=caseProgress[entry.id]||{};caseProgress[entry.id]={...old,witness:{inputs:copy(experimentInputs),tick:cmp.first.tick},solved:Boolean(old.repaired)};saveCaseProgress();renderCase();renderCatalog();}}
-    catch{}
+    const rule=entry.comparison,options={provenance:comparisonContract(rule).matchLineage};
+    const original=new Engine(getBlueprint(entry.file),options),reference=new Engine(getBlueprint(entry.referenceFile),options);
+    for(const input of experimentInputs){
+      original.schedule(input.port,input.value,input.at);
+      reference.schedule(input.port,input.value,input.at);
+    }
+    const horizon=witnessHorizon(entry,experimentInputs);
+    original.run(horizon);reference.run(horizon);
+    const cmp=observePair(original,reference,rule);
+    if(cmp.equal===false){
+      const old=caseProgress[entry.id]||{};
+      caseProgress[entry.id]={...old,witness:{inputs:copy(experimentInputs),tick:cmp.first.tick},solved:Boolean(old.repaired)};
+      saveCaseProgress();renderCase();renderCatalog();
+    }
   }
-  if(lastComparison?.first&&!divergenceAnnounced){foley.divergence();divergenceAnnounced=true;}renderExperimentSummary();drawDirty=uiDirty=true;
+  renderExperimentSummary();drawDirty=uiDirty=true;
 }
 function runExperiment(){
   if(!replay)return;setRunning(false);clearTimeout(seekTimer);
@@ -664,9 +700,10 @@ function runExperiment(){
     finishExperiment();chronograph.fit();updateState();
     const d=lastComparison?.first;
     if(d){
-      seekClock(d.tick+1);
+      seekClock((d.lineage||d.reason==='silent-divergence'?d.observedAt:d.tick)+1);
       notify(t(`分歧已重现 · ${d.port} 第 ${d.index+1} 滴 · T ${d.tick}`,`Divergence · ${d.port} drop ${d.index+1} at T ${d.tick}`),!showComparison);
     }else if(lastComparison?.blocked)notify(t('有分支执行错误，请检查线路。','A branch stopped with a fault. Check the route.'));
+    else if(lastComparison?.reason==='lineage-unavailable')notify(t('来源记录已截断，无法判定这次比较。','The lineage record is incomplete. This comparison is undecided.'));
     else if(lastComparison?.pending)notify(t('输出尚在途中，请延长观察再判断。','Signals are still in flight. Extend the run to see the outcome.'));
     else if(referenceReplay)notify(t(`截至 T ${recordThrough}，当前实验的输出一致。`,`Outputs agree through T ${recordThrough}.`));
     else notify(t(`实验已运行到 T ${engine.tick}。`,`Run complete at T ${engine.tick}.`));
@@ -747,7 +784,8 @@ function traceDivergence(branch){
   closeInspector();
   setMobileInspector(false);
   const path=traced??{branch,index,output,events:[],complete:false};
-  evidence={...path,comparison:first,operation:traceOperation(path.events),revealedAt:performance.now()};
+  const rejoin=comparisonMarks?.operations?.[branch];
+  evidence={...path,comparison:first,operation:rejoin?{event:rejoin,inputs:[]}:traceOperation(path.events),revealedAt:performance.now()};
   renderEvidence();drawDirty=uiDirty=true;
 }
 function locateDivergenceOperation(){
@@ -777,14 +815,58 @@ function acceptSpecimen(text){
   const spec=decodeSpecimen(code);
   const effectiveHorizon=spec.horizon??Math.max(32,spec.cursor||0,...spec.inputs.map(e=>e.at+64));
   if(spec.cursor>100000||effectiveHorizon>100000||spec.inputs.some(e=>e.at>100000))throw Error(t('这份标本超过工作台 100000 拍范围，请使用 CLI 保留完整实验。',"This specimen runs beyond the 100,000-tick limit. Use the CLI for the full experiment."));
-  loadEntry('sketch',null,{fresh:true});blueprint=copy(spec.blueprint);referenceBlueprint=spec.reference?copy(spec.reference):null;experimentInputs=copy(spec.inputs);comparisonRule=copy(spec.comparison);experimentHorizon=effectiveHorizon;customExperimentTitle=spec.title;experimentNote=spec.note;
+  loadEntry('sketch',null,{fresh:true});blueprint=copy(spec.blueprint);referenceBlueprint=spec.reference?copy(spec.reference):null;experimentInputs=copy(spec.inputs);comparisonRule=copy(spec.comparison);instrument=spec.instrument??null;experimentHorizon=effectiveHorizon;customExperimentTitle=spec.title;experimentNote=spec.note;
   $('work-name').textContent=experimentTitle();$('description').textContent=spec.note?cardAbstract(spec.note):t('一份可重演的实验标本。每条轨迹都将由保存的网格重新产生。','Replay this specimen to regenerate its traces from the saved grid.');renderMetrics();renderInputs();renderSelection();resetEngine(true);fitView();persist();closeModal();runExperiment();seekClock(spec.cursor);
 }
 
 $('back-step').onclick=()=>seekClock(Math.max(0,engine.tick-1));$('time-cursor').oninput=e=>{const target=+e.target.value;clearTimeout(seekTimer);if(experimentHorizon>1500){$('cursor-readout').textContent=`${target} / ${experimentHorizon}`;seekTimer=setTimeout(()=>seekClock(target),60);}else seekClock(target);};
 $('edit-schedule').onclick=showSchedule;$('focus-cell').onclick=()=>focusSelected(true);$('next-activity').onclick=nextActivity;
 $('jump-divergence').onclick=()=>{if(evidence?.comparison)dismissDivergence();else traceDivergence();};
-$('pin-reference').onclick=()=>{referenceBlueprint=copy(blueprint);showComparison=true;comparisonRule={timing:'sequence'};resetEngine(true);persist();notify(t('对照已固定。修改后将从同一初态重演相同输入。',"Reference pinned. Replay after editing to compare both machines with the same inputs."));};
+$('pin-reference').onclick=()=>{referenceBlueprint=copy(blueprint);showComparison=true;resetEngine(true);persist();notify(t('对照已固定。修改后将从同一初态重演相同输入。',"Reference pinned. Replay after editing to compare both machines with the same inputs."));};
+for(const input of $('comparison-contract').querySelectorAll('[data-match]')){
+  input.onchange=()=>{
+    cancelProbe();
+    comparisonRule={...comparisonContract(comparisonRule),[input.dataset.match]:input.checked};
+    divergenceAnnounced=false;evidence=null;
+    if(recordThrough>engine.tick)runExperiment();
+    else{recordComparison();renderEvidence();renderExperimentSummary();drawDirty=uiDirty=true;}
+    persist();
+  };
+}
+function applyProbeResult(result) {
+  probeJob=null;$('probe-divergence').disabled=false;
+  if(result.found){
+    experimentInputs=result.witness.inputs;
+    experimentHorizon=result.witness.cursor;
+    resetEngine(true);persist();runExperiment();
+  }
+  const summary=result.found?t(`最早见证 T${result.witness.cursor-1}`,`Earliest witness T${result.witness.cursor-1}`)
+    :t('范围内未见分歧','No witness in this domain');
+  const unknown=result.inconclusive?t(` · ${result.inconclusive} 项未定`,` · ${result.inconclusive} inconclusive`):'';
+  $('probe-result').textContent=t(`${summary} · ${result.checked} 组输入 · 上限 ${result.end} 拍${unknown}`,`${summary} · ${result.checked} schedules · ${result.end}-tick bound${unknown}`);
+}
+$('probe-divergence').onclick=()=>{
+  if(!referenceBlueprint||probeJob)return;
+  claimControl();setRunning(false);
+  const experiment={blueprint,reference:referenceBlueprint,inputs:experimentInputs,comparison:comparisonRule,horizon:experimentHorizon};
+  $('probe-divergence').disabled=true;$('probe-result').textContent=t('正在试探输入…','Testing schedules…');
+  const failed=()=>{cancelProbe();$('probe-result').textContent=t('探针未能完成。请检查双机的输入端口。','Probe interrupted. Check both inlet schedules.');};
+  if(!globalThis.RILL_WORKER_SOURCE||typeof Worker==='undefined'){
+    try{applyProbeResult(boundedProbe(experiment));}catch{failed();}
+    return;
+  }
+  const url=URL.createObjectURL(new Blob([RILL_WORKER_SOURCE],{type:'text/javascript'}));
+  try{
+    const job=new Worker(url);probeJob=job;
+    job.onmessage=event=>{
+      if(job!==probeJob)return;
+      job.terminate();
+      if(event.data.error)failed();else applyProbeResult(event.data.result);
+    };
+    job.onerror=()=>{if(job===probeJob)failed();};
+    job.postMessage({mode:'probe',experiment});
+  }catch{failed();}finally{URL.revokeObjectURL(url);}
+};
 $('compare-toggle').onclick=()=>{
   showComparison=!showComparison;
   if(!showComparison&&(evidence?.comparison||evidence?.branch==='b'))evidence=null;
@@ -886,5 +968,5 @@ export function bootStudio(){
   applyLocation();
   requestAnimationFrame(frame);
   // A read-only snapshot, never a backdoor for editing or simulated results.
-  globalThis.RILL_INSPECT=()=>({view:onHome?'home':'studio',mode,id:entry?.id,tick:engine?.tick,outputs:copy(engine?.outputs||[]),faults:copy(engine?.faults||[]),cells:blueprint?.cells.length,selected:copy(selected),tool:currentTool,verifying,history:undoStack.length,inputs:copy(experimentInputs),horizon:experimentHorizon,cursor:engine?.tick,comparison:copy(lastComparison),reference:Boolean(referenceBlueprint),caseProgress:copy(caseProgress[entry?.id]||{}),evidence:evidence?{complete:evidence.complete,count:evidence.events.length}:null,lastVerification:copy(lastVerification),replay:replay?.stats?.(),rendering:renderingReport(),studio:{version:'2.8.0',introActive,running,trial:copy(currentTrial()),firstDropGuide:fieldRender.firstDropGuide,cameraFitted,atmosphereEnabled,atmosphere:atmosphere.snapshot(),atmosphereStats:atmosphere.stats(),pendingSourceCount:fieldRender.pendingSourceCount||0,theme,stage:document.body.dataset.stage,repairMode,muted,timelineWindow:chronograph.window(),timelineHits:chronograph.hits(),timelineRows:chronograph.rows(),camera:copy(camera),sceneRect:copy(layout.scene),layout:copy(layout),outputHits:copy(fieldRender.outputHits),portLabels:copy(fieldRender.portLabels||[]),audio:foley.stats()}});
+  globalThis.RILL_INSPECT=()=>({view:onHome?'home':'studio',mode,id:entry?.id,tick:engine?.tick,outputs:copy(engine?.outputs||[]),faults:copy(engine?.faults||[]),cells:blueprint?.cells.length,selected:copy(selected),tool:currentTool,verifying,history:undoStack.length,inputs:copy(experimentInputs),horizon:experimentHorizon,cursor:engine?.tick,comparison:copy(lastComparison),contract:comparisonContract(comparisonRule),forensicMarks:copy(comparisonMarks),reference:Boolean(referenceBlueprint),caseProgress:copy(caseProgress[entry?.id]||{}),evidence:evidence?{complete:evidence.complete,count:evidence.events.length}:null,lastVerification:copy(lastVerification),replay:replay?.stats?.(),rendering:renderingReport(),studio:{version:'2.8.0',introActive,running,trial:copy(currentTrial()),firstDropGuide:fieldRender.firstDropGuide,cameraFitted,atmosphereEnabled,atmosphere:atmosphere.snapshot(),atmosphereStats:atmosphere.stats(),pendingSourceCount:fieldRender.pendingSourceCount||0,theme,stage:document.body.dataset.stage,repairMode,muted,timelineWindow:chronograph.window(),timelineHits:chronograph.hits(),timelineRows:chronograph.rows(),camera:copy(camera),sceneRect:copy(layout.scene),layout:copy(layout),outputHits:copy(fieldRender.outputHits),portLabels:copy(fieldRender.portLabels||[]),audio:foley.stats()}});
 }

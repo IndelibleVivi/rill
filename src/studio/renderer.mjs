@@ -4,6 +4,7 @@ import { getPalette } from './themes.mjs';
 import { drawAtmosphere } from './atmosphere.mjs';
 import { occupiedBounds } from './layout.mjs';
 import { t } from './locale.mjs';
+import { selectedArbitration } from './evidence.mjs';
 
 const TAU = Math.PI * 2;
 const MONO = '"SFMono-Regular", Consolas, "Liberation Mono", "Noto Sans CJK SC", "PingFang SC", monospace';
@@ -250,6 +251,91 @@ function drawEvidence(ctx, m, p, now) {
   }
   ctx.restore();
   return reveal>0;
+}
+
+function drawForensicMarks(ctx,m,p) {
+  if (m.drawing) return;
+  const paired = m.showComparison && m.referenceEngine;
+  const marks = paired ? m.forensicMarks : null;
+  const selected = m.selected || m.probes.at(-1);
+  const selection = [selectedArbitration(m.engine,selected), paired && selectedArbitration(m.referenceEngine,selected)];
+  if (!marks && !selection.some(Boolean)) return;
+  const s = m.camera.scale, badges = [];
+  ctx.save();ctx.globalAlpha=1;ctx.lineCap='round';ctx.lineJoin='round';
+  for (const [i,branch] of ['a','b'].entries()) {
+    const sign = i ? 1 : -1, color = i ? p.blue : p.red, tag = branch.toUpperCase();
+    const roots = marks?.roots[branch] ?? [], operation = marks?.operations[branch];
+    const seen = new Set();
+    ctx.strokeStyle=color;ctx.globalAlpha=.68;ctx.lineWidth=clamp(s*.059,1.3,3);
+    ctx.beginPath();
+    for (const event of marks?.paths[branch] ?? []) {
+      if (event.kind !== 'emit' || event.nx == null || event.ny == null) continue;
+      const k=`${event.x},${event.y}>${event.nx},${event.ny}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const a=point(m,event.x,event.y),b=point(m,event.nx,event.ny);
+      const offset=sign*ctx.lineWidth,dx=event.nx===event.x?offset:0,dy=event.ny===event.y?offset:0;
+      ctx.moveTo(a.x+dx,a.y+dy);ctx.lineTo(b.x+dx,b.y+dy);
+    }
+    ctx.stroke();ctx.globalAlpha=1;ctx.lineWidth=1.7;
+    const rootSites = new Map();
+    for (const root of roots) {
+      const k = key(root.x,root.y), site = rootSites.get(k) ?? [];
+      site.push(root);rootSites.set(k,site);
+    }
+    for (const site of rootSites.values()) {
+      const q=point(m,site[0].x,site[0].y);
+      circle(ctx,q.x,q.y,s*(i?.49:.37));
+      badges.push({q,sign,color,text:`${tag} ${site.map(root=>`${root.origin} · T${root.tick}`).join(' / ')}`});
+    }
+    if (operation) {
+      const q=point(m,operation.x,operation.y),edge=s*(i?.94:.71);
+      ctx.strokeRect(q.x-edge/2,q.y-edge/2,edge,edge);
+      badges.push({q,sign,color,text:`${tag} ${t('合流','Merge',m.english)} · T${operation.tick} → T${marks.later[branch].tick}`});
+    }
+    for (const blocked of marks?.blockedCells ?? []) {
+      if (blocked.branch !== branch) continue;
+      const q=point(m,blocked.x,blocked.y),edge=s*.87;
+      ctx.setLineDash([3,3]);ctx.strokeRect(q.x-edge/2,q.y-edge/2,edge,edge);ctx.setLineDash([]);
+      for (const side of blocked.missingSides ?? []) {
+        const [dx,dy]=DIRS[side],x=q.x+dx*s*.42,y=q.y+dy*s*.42;
+        line(ctx,[[x-dy*s*.13,y+dx*s*.13],[x+dy*s*.13,y-dx*s*.13]]);
+      }
+      badges.push({q,sign,color,text:`${tag} ${t('等不到输入','Blocked',m.english)}`});
+    }
+    const arbitrations = new Set([...(marks?.arbitrations[branch] ?? []),selection[i]]);
+    for (const arbitration of arbitrations) {
+      if (!arbitration) continue;
+      const q=point(m,arbitration.x,arbitration.y),approaches=new Map();
+      for (const [rank,arrival] of arbitration.arrivals.entries()) {
+        const k=key(arrival.x,arrival.y),approach=approaches.get(k) ?? {arrival,ranks:[]};
+        approach.ranks.push(rank+1);approaches.set(k,approach);
+      }
+      for (const {arrival,ranks} of approaches.values()) {
+        const from=point(m,arrival.x,arrival.y),dx=q.x-from.x,dy=q.y-from.y;
+        const lane=sign*3, x=q.x-dx*.42-dy/s*lane, y=q.y-dy*.42+dx/s*lane;
+        line(ctx,[[q.x-dx*.76-dy/s*lane,q.y-dy*.76+dx/s*lane],[x,y]]);
+        line(ctx,[[x-dx*.13-dy*.12,y-dy*.13+dx*.12],[x,y],[x-dx*.13+dy*.12,y-dy*.13-dx*.12]]);
+        if (s>=17) badges.push({q:from,sign,color,text:ranks.join('/')});
+      }
+      badges.push({q,sign,color,text:`${tag} ${t('仲裁','Arbitration',m.english)} · T${arbitration.tick}`});
+    }
+  }
+  const scene=m.sceneRect ?? {x:0,y:0,width:m.width,height:m.height}, placed=[];
+  ctx.font=`10px ${MONO}`;
+  for (const {q,sign,color,text} of badges) {
+    if (q.x<scene.x || q.x>scene.x+scene.width || q.y<scene.y || q.y>scene.y+scene.height) continue;
+    const w=Math.min(ctx.measureText(text).width+10,scene.width),x=clamp(q.x,scene.x+w/2,scene.x+scene.width-w/2);
+    for (let distance=Math.max(16,s*.65);distance<Math.max(100,s*2);distance+=19) {
+      const y=clamp(q.y+sign*distance,scene.y+9,scene.y+scene.height-9);
+      if (placed.some(box=>Math.abs(box.y-y)<18&&Math.abs(box.x-x)<(box.w+w)/2)) continue;
+      placed.push({x,y,w});
+      ctx.strokeStyle=color;ctx.lineWidth=.9;line(ctx,[[q.x,q.y+sign*s*.47],[x,y-sign*8]]);
+      label(ctx,text,x,y,'center',p,color,10,scene);
+      break;
+    }
+  }
+  ctx.restore();
 }
 
 function drawTrialTrail(ctx,m,p,progress){
@@ -575,6 +661,7 @@ export function renderField(ctx, model, now = 0) {
   }
   info.outputHits=m.drawing?[]:drawOutputs(ctx,m,p);drawSelection(ctx,m,p);drawTrialFault(ctx,m,p);
   info.pendingSourceCount=drawSourceReadiness(ctx,m,p,now,info.portLabels);
+  drawForensicMarks(ctx,m,p);
   info.animationActive=info.animationActive||!m.reducedMotion&&(info.firstDropGuide||evidencePulse||ripple||info.waitingCount>0||info.pendingSourceCount>0||m.running&&m.engine.flights.length>0);
   ctx.restore();return info;
 }

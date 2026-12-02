@@ -1,5 +1,6 @@
 import { getPalette } from './themes.mjs';
 import { t } from './locale.mjs';
+import { selectedArbitration } from './evidence.mjs';
 
 /** The visible time window follows evidence, never the engine's execution budget. */
 export function timeDomain(inputs=[], outputsA=[], outputsB=[]) {
@@ -43,10 +44,38 @@ export function chronographRows(state,maxRows=20){
   return rows;
 }
 
+function forensicLanes(state) {
+  const paired = state.referenceEngine && state.showComparison !== false;
+  const marks = paired ? state.forensicMarks : null;
+  const selected = state.selected || state.probes?.at(-1);
+  return (paired ? ['a','b'] : ['a']).map(branch => {
+    const records = [];
+    const add = (kind,tick,text) => records.push({kind,tick,text});
+    for (const root of marks?.roots[branch] ?? []) add('root',root.tick,root.origin);
+    const op = marks?.operations[branch];
+    if (op) {
+      const description = `${t('合流','Merge',state.english)} ${op.x},${op.y}`;
+      add('merge',op.tick,description);
+      add('merge',marks.later[branch].tick,description);
+    }
+    const arb = selectedArbitration(branch === 'a' ? state.engine : state.referenceEngine,selected);
+    const arbitrations = marks?.arbitrations[branch] ?? [];
+    for (const {tick,x,y,arrivals} of arb && !arbitrations.includes(arb) ? [...arbitrations,arb] : arbitrations) {
+      const sequence = arrivals.map(arrival => `${arrival.x},${arrival.y}`).join(' → ');
+      add('arbitration',tick,`${t('仲裁','Arbitration',state.english)} ${x},${y} · ${sequence}`);
+    }
+    for (const block of marks?.blockedCells ?? []) {
+      if (block.branch === branch) add('blocked',block.tick,`${t('等不到输入','Blocked',state.english)} ${block.x},${block.y}`);
+    }
+    return {branch,records};
+  }).filter(lane => lane.records.length);
+}
+
 /** DOM-free painting used unchanged by the browser and the static-frame audit. */
 export function renderChronograph(ctx,{width,height,state,view,theme='paper'}){
   const p=getPalette(theme);
-  const hits=[],rows=chronographRows(state,Math.max(4,Math.floor((height-19)/13))),rowH=Math.min(23,(height-20)/Math.max(rows.length,1));
+  const lanes=forensicLanes(state),available=Math.max(1,height-20-lanes.length*13);
+  const hits=[],rows=chronographRows(state,Math.max(4,Math.floor((available+1)/13))),rowH=Math.min(23,available/Math.max(rows.length,1));
   ctx.clearRect(0,0,width,height);ctx.font='10px ui-monospace, monospace';ctx.textBaseline='middle';
   const px=t=>tickToX(t,view,width),step=tickStep(view.end-view.start);
   for(let t=Math.ceil(view.start/step)*step;t<=view.end;t+=step){const x=px(t);ctx.strokeStyle=p.grid;ctx.lineWidth=.7;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,height-15);ctx.stroke();ctx.fillStyle=p.muted;ctx.textAlign='center';ctx.fillText(String(t),x,height-6);}
@@ -61,10 +90,11 @@ export function renderChronograph(ctx,{width,height,state,view,theme='paper'}){
     let lastLabel=-100;
     for(const e of row.events){const t=e.at??e.tick;if(t<view.start||t>view.end)continue;const x=px(t);
       const traced=state.mode==='campaign'&&row.kind==='output'&&state.evidence?.branch===row.branch&&state.evidence.index===e.index;
-      const eventColor=traced?p.signal:color;
+      const marked=state.referenceEngine&&state.showComparison!==false&&row.kind==='output'&&state.forensicMarks?.outputs[row.branch]?.index===e.index;
+      const eventColor=marked?(row.branch==='a'?p.red:p.blue):traced?p.signal:color;
       ctx.globalAlpha=t<=state.engine.tick?1:.7;ctx.fillStyle=eventColor;ctx.strokeStyle=eventColor;
       if(row.kind==='input'){ctx.beginPath();ctx.moveTo(x,y-4.5);ctx.lineTo(x+4.5,y);ctx.lineTo(x,y+4.5);ctx.lineTo(x-4.5,y);ctx.closePath();ctx.fill();}
-      else{ctx.lineWidth=traced?3:row.branch==='b'?1.5:2;ctx.beginPath();ctx.moveTo(x,y-4);ctx.lineTo(x,y+4);ctx.stroke();}
+      else{ctx.lineWidth=marked?3.4:traced?3:row.branch==='b'?1.5:2;ctx.beginPath();ctx.moveTo(x,y-4);ctx.lineTo(x,y+4);ctx.stroke();}
       if((rowH>=15||row.active)&&x-lastLabel>30&&x<width-35){ctx.font='9px ui-monospace, monospace';ctx.textAlign='left';ctx.fillStyle=row.kind==='input'?p.brassText:eventColor;ctx.fillText(String(e.value),x+6,y-3);ctx.font='10px ui-monospace, monospace';lastLabel=x;}
       hits.push({x,y,kind:row.kind,branch:row.branch,index:e.index,event:e,tick:t});
     }
@@ -73,6 +103,28 @@ export function renderChronograph(ctx,{width,height,state,view,theme='paper'}){
   const f=state.referenceEngine&&state.showComparison!==false?state.lastComparison?.first:null;
   if(f&&f.tick>=view.start&&f.tick<=view.end){ctx.strokeStyle=p.red;ctx.lineWidth=1.3;ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(px(f.tick),0);ctx.lineTo(px(f.tick),height-15);ctx.stroke();ctx.setLineDash([]);}
   if(state.engine.tick>=view.start&&state.engine.tick<=view.end){const x=px(state.engine.tick);ctx.strokeStyle=p.ink;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,height-15);ctx.stroke();ctx.fillStyle=p.ink;ctx.beginPath();ctx.moveTo(x-3,0);ctx.lineTo(x+3,0);ctx.lineTo(x,4);ctx.closePath();ctx.fill();}
+  for (const [i,{branch,records}] of lanes.entries()) {
+    const y=9+rows.length*rowH+i*13, color=branch==='a'?p.red:p.blue;
+    ctx.fillStyle=color;ctx.strokeStyle=p.grid;ctx.lineWidth=.7;
+    ctx.textAlign='right';ctx.fillText(`${branch.toUpperCase()} · ${t('证据','Trace',state.english)}`,56,y);
+    ctx.beginPath();ctx.moveTo(65,y);ctx.lineTo(width-18,y);ctx.stroke();
+    const byTick = new Map();
+    for (const record of records) {
+      if (record.tick < view.start || record.tick > view.end) continue;
+      const group = byTick.get(record.tick) ?? [];
+      group.push(record);byTick.set(record.tick,group);
+    }
+    ctx.strokeStyle=color;ctx.lineWidth=1.25;
+    for (const [tick,group] of byTick) {
+      const x=px(tick), kinds=new Set(group.map(record=>record.kind));
+      // Concentric shapes mark multiple observations at one exact tick.
+      if (kinds.has('blocked')) {ctx.setLineDash([2,2]);ctx.strokeRect(x-5,y-5,10,10);ctx.setLineDash([]);}
+      if (kinds.has('merge')) ctx.strokeRect(x-3.5,y-3.5,7,7);
+      if (kinds.has('arbitration')) {ctx.beginPath();ctx.moveTo(x-5,y+4);ctx.lineTo(x,y-5);ctx.lineTo(x+5,y+4);ctx.closePath();ctx.stroke();}
+      if (kinds.has('root')) {ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fill();}
+      hits.push({x,y,kind:'forensic',branch,tick,description:group.map(record=>record.text).join(' / ')});
+    }
+  }
   return {hits,rows:rows.map(({label,kind,branch,active})=>({label,kind,branch,active}))};
 }
 
@@ -82,7 +134,8 @@ export function createChronograph({canvas,getState,onSeek,onInputChange,onTrace,
     const s=getState(),a=s.recordThrough?s.recordA:s.engine?.outputs;
     const b=s.showComparison===false?[]:s.recordThrough?s.recordB:s.referenceEngine?.outputs;
     const recent=s.probes?.length&&s.engine?.history.findLast(e=>s.probes.some(p=>e.x===p.x&&e.y===p.y));
-    return timeDomain(s.experimentInputs,a,recent?[...(b||[]),recent]:b);
+    const forensic = forensicLanes(s).flatMap(lane=>lane.records);
+    return timeDomain(s.experimentInputs,a,[...(b||[]),...(recent?[recent]:[]),...forensic]);
   }
   const changed=()=>{draw();onDirty?.();};
   const setWindow=(start,end,auto=false)=>{const span=Math.max(4,Math.min(100000,end-start));view={start:Math.max(0,Math.min(100000-span,start)),end:0};view.end=view.start+span;automatic=auto;changed();};
@@ -94,17 +147,23 @@ export function createChronograph({canvas,getState,onSeek,onInputChange,onTrace,
     if(navigator){const max=Math.max(view.end,state.experimentHorizon||0,bounds().end);for(const el of[navigator.start,navigator.end]){el.max=max;el.min=0;}navigator.start.value=view.start;navigator.end.value=view.end;navigator.label.textContent=`T ${Math.round(view.start)}–${Math.round(view.end)}`;}
     return hits;
   }
-  canvas.addEventListener('pointerdown',e=>{if(e.button!==0&&e.button!==1)return;const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,hit=hits.find(h=>Math.hypot(h.x-x,h.y-y)<=10);canvas.setPointerCapture(e.pointerId);
+  const hitAt=(x,y)=>hits.reduce((best,h)=>{
+    const distance=Math.hypot(h.x-x,h.y-y);
+    return distance<=10&&(!best||distance<Math.hypot(best.x-x,best.y-y))?h:best;
+  },null);
+  canvas.addEventListener('pointerdown',e=>{if(e.button!==0&&e.button!==1)return;const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,hit=hitAt(x,y);canvas.setPointerCapture(e.pointerId);
     if(hit?.kind==='input'&&e.button===0&&!e.altKey){drag={kind:'input',index:hit.index,at:hit.event.at};canvas.style.cursor='grabbing';}
     else if(hit?.kind==='output'&&e.button===0&&!e.altKey){onTrace(hit.branch,hit.index,hit.event);}
-    else if(hit?.kind==='probe'&&e.button===0&&!e.altKey){onSeek(hit.tick+1);}
+    else if(['probe','forensic'].includes(hit?.kind)&&e.button===0&&!e.altKey){onSeek(hit.tick+1);}
     else if(e.button===1||e.altKey||e.shiftKey){drag={kind:'pan',x,start:view.start,end:view.end};automatic=false;canvas.style.cursor='grabbing';}
     else onSeek(Math.min(100000,xToTick(x,view,r.width)));
   });
-  canvas.addEventListener('pointermove',e=>{const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;if(!drag){const hit=hits.find(h=>Math.hypot(h.x-x,h.y-y)<=10);canvas.style.cursor=hit?.kind==='input'?'grab':hit?'pointer':'crosshair';
+  canvas.addEventListener('pointermove',e=>{const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;if(!drag){const hit=hitAt(x,y);canvas.style.cursor=hit?.kind==='input'?'grab':hit?'pointer':'crosshair';
     if(hit?.kind==='probe'){
       const values=hits.filter(h=>h.kind==='probe'&&h.x===hit.x&&h.y===hit.y).map(h=>h.event.value);
       canvas.title=`${t('探针','Probe')} ${hit.event.x},${hit.event.y} · ${values.join(' / ')} · T ${hit.tick}`;
+    }else if(hit?.kind==='forensic'){
+      canvas.title=`${hit.branch.toUpperCase()} · T ${hit.tick} · ${hit.description}`;
     }else if(hit){
       const hint=hit.kind==='input'?t('拖动改时序','Drag to reschedule'):t('点击看真实来处','Click to trace');
       canvas.title=`${hit.event.port} · ${hit.event.value} · T ${hit.tick} · ${hint}`;

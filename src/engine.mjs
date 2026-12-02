@@ -9,6 +9,9 @@ const MAX_DIMENSION = 4096;
 const MAX_CELLS = 65536;
 const MAX_TICK = 1_000_000_000;
 const MAX_CODE_BYTES = 4_000_000;
+// Root facts are independent of the journal. Saturation leaves affected lineages unknown.
+const MAX_ROOT_FACTS = 65_536;
+const MAX_PACKET_ROOTS = 32;
 const key = (x, y) => `${x},${y}`;
 const integer = (n, lo = 0, hi = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(n) && n >= lo && n <= hi;
 const fail = message => { throw new TypeError(`RILL blueprint: ${message}`); };
@@ -76,6 +79,7 @@ export class Engine {
     this.width = bp.width;
     this.height = bp.height;
     this.tick = 0;
+    this.quiescentSince = 0;
     this.trace = Boolean(trace);
     this.maxQueue = maxQueue;
     this.maxEvents = maxEvents;
@@ -83,6 +87,11 @@ export class Engine {
     this.journalLimit = journalLimit;
     this.journal = [];
     this.outputEvidence = [];
+    this.arbitrations = [];
+    this.arbitrationsDropped = 0;
+    this._roots = [];
+    this._outputRoots = [];
+    this._lineages = [];
     this._evidenceSeq = 1;
     this._inputOrdinals = new Map();
     this._causes = [];
@@ -133,6 +142,7 @@ export class Engine {
     if (this.halted) return;
     this.faults.push({ code, message, tick: this.tick, ...(tile ? { x: tile.x, y: tile.y, type: tile.type } : {}) });
     this.halted = true;
+    this.quiescentSince = null;
   }
 
   _schedule(at, event) {
@@ -142,9 +152,10 @@ export class Engine {
     const bucket = this._events.get(at);
     if (bucket) bucket.push(event); else this._events.set(at, [event]);
     this._scheduled++;
+    this.quiescentSince = null;
   }
 
-  _enqueue(node, side, value, seq, cause = null, origin = null) {
+  _enqueue(node, side, value, seq, cause, origin, lineage) {
     const tile = node.tile;
     const B = (tile.dir + 2) & 3, L = (tile.dir + 3) & 3;
     const binary = tile.type === 'fuse' || tile.type === 'clash' || tile.type === 'gate' || tile.type === 'hold';
@@ -158,6 +169,8 @@ export class Engine {
     const packet = { value, seq };
     if (this.provenance) {
       packet.cause = source ? this._evidence({ kind: 'input', x: tile.x, y: tile.y, type: 'source', port: tile.label, value, origin, parents: [] }) : cause;
+      if (source) packet.origin = origin;
+      else packet.lineage = lineage ?? null;
     }
     queue.push(packet);
     this._queued++;
@@ -167,7 +180,10 @@ export class Engine {
   _take(queue) {
     this._queued--;
     const packet = queue.take();
-    if (this.provenance && packet.cause != null) this._causes.push(packet.cause);
+    if (this.provenance) {
+      this._causes.push(packet.cause);
+      this._lineages.push(packet.lineage ?? null);
+    }
     return packet.value;
   }
 
@@ -194,6 +210,29 @@ export class Engine {
     return { events: events.sort((a, b) => a.id - b.id), complete: missing.length === 0 && pending.length === 0, missing, truncated: pending.length > 0 };
   }
 
+  outputLineage(index) {
+    const lineage = integer(index, 0, this._outputRoots.length - 1) && this._outputRoots[index];
+    return lineage ? { complete: true, roots: lineage.map(id => ({ ...this._roots[id] })) } : { complete: false, roots: [] };
+  }
+
+  _mergedLineage() {
+    const [first, second] = this._lineages;
+    if (!first || (this._lineages.length === 2 && !second)) return null;
+    if (!second || first === second) return first;
+    const union = new Set([...first, ...second]);
+    if (union.size > MAX_PACKET_ROOTS) return null;
+    if (union.size === first.length) return first;
+    if (union.size === second.length) return second;
+    return [...union].sort((a, b) => a - b);
+  }
+
+  _sourceLineage(tile, value, origin) {
+    if (origin == null || this._roots.length >= MAX_ROOT_FACTS) return null;
+    const id = this._roots.length;
+    this._roots.push({ origin, port: tile.label, x: tile.x, y: tile.y, tick: this.tick, value });
+    return [id];
+  }
+
   _oldest(node) {
     let chosen = null;
     for (const q of node.queues) if (q.length && (!chosen || q.peek().seq < chosen.peek().seq)) chosen = q;
@@ -214,7 +253,7 @@ export class Engine {
     }
   }
 
-  _emit(node, dir, value) {
+  _emit(node, dir, value, origin) {
     if (this.halted) return;
     if (!integer(value)) { this._fault('NUMERIC_OVERFLOW', 'Charge left the nonnegative safe-integer domain', node.tile); return; }
     if (++this._emissions > this.maxEvents) { this._fault('EVENT_LIMIT', 'Emission budget exhausted', node.tile); return; }
@@ -224,7 +263,12 @@ export class Engine {
     const dest = this._byKey.get(key(nx, ny));
     if (!dest) { this._fault('OPEN_CHANNEL', `No tile at ${nx},${ny}`, node.tile); return; }
     const cause = this._evidence({ kind: 'emit', x, y, nx, ny, type: node.tile.type, dir, value });
-    this._schedule(this.tick + 1, { kind: 'arrival', id: dest.id, side: (dir + 2) & 3, value, ...(this.provenance ? { cause } : {}) });
+    const event = { kind: 'arrival', id: dest.id, side: (dir + 2) & 3, value };
+    if (this.provenance) {
+      event.cause = cause;
+      event.lineage = node.tile.type === 'source' ? this._sourceLineage(node.tile, value, origin) : this._mergedLineage();
+    }
+    this._schedule(this.tick + 1, event);
     const flight = { x, y, nx, ny, value, tick: this.tick, dir };
     if (this.trace) this.flights.push(flight);
     this._record({ ...flight, kind: 'emit', type: node.tile.type });
@@ -245,12 +289,21 @@ export class Engine {
     const b = node.queues[(F + 2) & 3], l = node.queues[(F + 3) & 3];
     this._touch(node);
     this._causes = [];
+    this._lineages.length = 0;
     let a, v;
     switch (t.type) {
-      case 'source': this._emit(node, F, this._take(node.sourceQueue)); break;
+      case 'source': {
+        const origin = node.sourceQueue.peek().origin;
+        this._emit(node, F, this._take(node.sourceQueue), origin);
+        break;
+      }
       case 'track': this._emit(node, F, this._take(this._oldest(node))); break;
       case 'cross':
-        for (let side = 0; side < 4; side++) if (node.queues[side].length) { this._causes = []; this._emit(node, (side + 2) & 3, this._take(node.queues[side])); }
+        for (let side = 0; side < 4; side++) if (node.queues[side].length) {
+          this._causes = [];
+          this._lineages.length = 0;
+          this._emit(node, (side + 2) & 3, this._take(node.queues[side]));
+        }
         break;
       case 'echo': a = this._take(b); this._emit(node, F, a); this._emit(node, R, a); break;
       case 'fuse': a = this._take(b); v = this._take(l); this._emit(node, F, a + v); break;
@@ -261,14 +314,17 @@ export class Engine {
       case 'delay': {
         a = this._take(b);
         const cause = this._evidence({ kind: 'wait', x: t.x, y: t.y, type: 'delay', value: a, releaseAt: this.tick + t.p });
-        this._schedule(this.tick + t.p, { kind: 'release', id: node.id, value: a, side: 4, ...(this.provenance ? { cause } : {}) });
+        this._schedule(this.tick + t.p, { kind: 'release', id: node.id, value: a, side: 4, ...(this.provenance ? { cause, lineage: this._mergedLineage() } : {}) });
         break;
       }
       case 'stamp': this._take(b); this._emit(node, F, t.p); break;
       case 'sink':
         a = this._take(this._oldest(node));
         this.outputs.push({ port: t.label, value: a, tick: this.tick });
-        if (this.provenance) this.outputEvidence.push(this._evidence({ kind: 'capture', x: t.x, y: t.y, type: 'sink', port: t.label, value: a }));
+        if (this.provenance) {
+          this.outputEvidence.push(this._evidence({ kind: 'capture', x: t.x, y: t.y, type: 'sink', port: t.label, value: a }));
+          this._outputRoots.push(this._mergedLineage());
+        }
         this._record({ kind: 'capture', x: t.x, y: t.y, type: 'sink', port: t.label, value: a, tick: this.tick });
         break;
     }
@@ -278,17 +334,40 @@ export class Engine {
   step() {
     if (this.halted) return this;
     if (this.tick >= MAX_TICK) { this._fault('CLOCK_LIMIT', 'Clock limit reached'); return this; }
+    const wasActive = !this.idle();
     this.flights = [];
     const arrivals = this._events.get(this.tick);
     if (arrivals) {
       this._events.delete(this.tick);
       this._scheduled -= arrivals.length;
       arrivals.sort((a, b) => a.id - b.id || a.side - b.side || a.seq - b.seq);
+      const contenders = this.provenance ? new Map() : null;
       for (const event of arrivals) {
         if (this.halted) break;
         const node = this._nodes[event.id];
-        if (event.kind === 'release') { this._causes = this.provenance ? [event.cause] : []; this._emit(node, node.tile.dir, event.value); }
-        else this._enqueue(node, event.side, event.value, event.seq, event.cause, event.origin);
+        if (event.kind === 'release') {
+          this._causes = this.provenance ? [event.cause] : [];
+          this._lineages = this.provenance ? [event.lineage] : [];
+          this._emit(node, node.tile.dir, event.value);
+        } else {
+          this._enqueue(node, event.side, event.value, event.seq, event.cause, event.origin, event.lineage);
+          if (contenders && !this.halted && event.kind === 'arrival' && (node.tile.type === 'track' || node.tile.type === 'sink')) {
+            const arrivals = contenders.get(node.id) ?? [];
+            const [dx, dy] = DIRS[event.side];
+            arrivals.push({ x: node.tile.x + dx, y: node.tile.y + dy, seq: event.seq, side: event.side, value: event.value });
+            contenders.set(node.id, arrivals);
+          }
+        }
+      }
+      for (const [id, arrivals] of contenders ?? []) {
+        if (arrivals.length < 2) continue;
+        const { x, y } = this._nodes[id].tile;
+        this.arbitrations.push({ tick: this.tick, x, y, arrivals: arrivals.sort((a, b) => a.seq - b.seq) });
+        if (this.arbitrations.length > this.journalLimit) {
+          const drop = Math.max(1, Math.floor(this.journalLimit / 4));
+          this.arbitrations.splice(0, drop);
+          this.arbitrationsDropped += drop;
+        }
       }
     }
     const frontier = [...this._active].sort((a, b) => a - b);
@@ -297,7 +376,10 @@ export class Engine {
       if (this.halted) break;
       this._transition(this._nodes[id]);
     }
-    if (!this.halted) this.tick++;
+    if (!this.halted) {
+      if (wasActive && this.idle()) this.quiescentSince = this.tick;
+      this.tick++;
+    }
     return this;
   }
 
@@ -308,6 +390,22 @@ export class Engine {
   }
 
   idle() { return this.halted || (this._events.size === 0 && this._active.size === 0); }
+
+  quiescence() {
+    const quiescent = !this.halted && this.idle();
+    const blockedCells = [];
+    if (quiescent && this._queued > 0) {
+      for (const { tile, queues } of this._nodes) {
+        const { x, y, type, dir } = tile;
+        const waitingSides = [0, 1, 2, 3].filter(side => queues[side].length > 0);
+        if (waitingSides.length) {
+          const missingSides = [(dir + 2) & 3, (dir + 3) & 3].filter(side => !queues[side].length);
+          blockedCells.push({ x, y, type, waitingSides, missingSides });
+        }
+      }
+    }
+    return { quiescent, starved: blockedCells.length > 0, blockedCells };
+  }
 
   inspect(x, y) {
     const node = this._byKey.get(key(x, y));
@@ -328,12 +426,15 @@ export class Engine {
       format: 'rill-state/1',
       blueprint: { format: 'rill/1', width: this.width, height: this.height, cells: this._nodes.map(n => n.tile), seeds: [] },
       options: { trace: this.trace, maxQueue: this.maxQueue, maxEvents: this.maxEvents, provenance: this.provenance, journalLimit: this.journalLimit },
-      tick: this.tick, halted: this.halted,
+      tick: this.tick, halted: this.halted, quiescentSince: this.quiescentSince,
       queues: this._nodes.map(n => ({ ingress: n.queues.map(q => q.data.slice(q.head)), source: n.sourceQueue.data.slice(n.sourceQueue.head) })),
       pending: [...this._events].sort((a, b) => a[0] - b[0]), active: [...this._active].sort((a, b) => a - b),
       counters: { sequence: this._sequence, queued: this._queued, scheduled: this._scheduled, emissions: this._emissions, transitions: this._transitions },
       outputs: this.outputs, faults: this.faults, flights: this.flights, history: this.history, heat: [...this.heat],
-      evidence: { nextId: this._evidenceSeq, inputOrdinals: [...this._inputOrdinals], journal: this.journal, outputIds: this.outputEvidence }
+      evidence: {
+        nextId: this._evidenceSeq, inputOrdinals: [...this._inputOrdinals], journal: this.journal, outputIds: this.outputEvidence,
+        roots: this._roots, outputRoots: this._outputRoots, arbitrations: this.arbitrations, arbitrationsDropped: this.arbitrationsDropped
+      }
     });
   }
 
@@ -361,10 +462,52 @@ function restoreEngineState(s) {
   const evidence = s.evidence;
   if (!object(evidence) || !integer(evidence.nextId, 1)) reject('invalid evidence sequence');
   const cause = value => { if (!integer(value, 1, evidence.nextId - 1)) reject('invalid evidence reference'); return value; };
-  const packet = value => {
+  const ordinals = array(evidence.inputOrdinals, engine._sources.size, 'input ordinals');
+  for (const pair of ordinals) if (!Array.isArray(pair) || pair.length !== 2 || !engine._sources.has(pair[0]) || !integer(pair[1], 1)) reject('invalid input ordinal');
+  const inputOrdinals = new Map(ordinals);
+  if (inputOrdinals.size !== ordinals.length) reject('duplicate input ordinal');
+  const inputOrigin = (value, port) => {
+    const prefix = `${port}#`;
+    if (typeof value !== 'string' || value.length > 125 || !value.startsWith(prefix)) reject('invalid input identity');
+    const number = value.slice(prefix.length);
+    if (!integer(Number(number), 0, inputOrdinals.get(port) - 1) || String(Number(number)) !== number) reject('invalid input ordinal reference');
+    return value;
+  };
+  // Older rill-state/1 snapshots have journal references only.
+  const hasLineage = ['roots', 'outputRoots', 'arbitrations', 'arbitrationsDropped'].some(key => Object.hasOwn(evidence, key));
+  let rootTick = -1;
+  const seenOrigins = new Set();
+  const roots = Array.from(array(hasLineage ? evidence.roots : [], MAX_ROOT_FACTS, 'physical roots'), root => {
+    if (!object(root) || !integer(root.tick, rootTick < 0 ? 0 : rootTick, s.tick) || !integer(root.value)) reject('invalid physical root');
+    const tile = engine._sources.get(root.port)?.tile;
+    if (!tile || root.x !== tile.x || root.y !== tile.y) reject('invalid physical root source');
+    rootTick = root.tick;
+    const origin = inputOrigin(root.origin, root.port);
+    if (seenOrigins.has(origin)) reject('duplicate physical root');
+    seenOrigins.add(origin);
+    return { origin, port: root.port, x: root.x, y: root.y, tick: root.tick, value: root.value };
+  });
+  const lineage = (value, tick) => {
+    if (value === null || !hasLineage) return null;
+    const ids = array(value, MAX_PACKET_ROOTS, 'root references');
+    let previous = -1;
+    if (!ids.length) reject('empty root references');
+    for (const id of ids) {
+      if (!integer(id, previous + 1, roots.length - 1) || roots[id].tick >= tick) reject('invalid root references');
+      previous = id;
+    }
+    return [...ids];
+  };
+  const packet = (value, source) => {
     if (!object(value) || !integer(value.value) || !integer(value.seq, 0, counters.sequence - 1) || seenSeq.has(value.seq)) reject('invalid or duplicate queued packet');
     seenSeq.add(value.seq);
-    return { value: value.value, seq: value.seq, ...(engine.provenance ? { cause: cause(value.cause) } : {}) };
+    const out = { value: value.value, seq: value.seq };
+    if (engine.provenance) {
+      out.cause = cause(value.cause);
+      if (source) out.origin = value.origin === null || !hasLineage ? null : inputOrigin(value.origin, source);
+      else out.lineage = lineage(value.lineage, s.tick);
+    }
+    return out;
   };
   let queued = 0, scheduled = 0;
   for (let i = 0; i < nodes.length; i++) {
@@ -375,11 +518,11 @@ function restoreEngineState(s) {
       const unrestricted = ['track', 'cross', 'sink'].includes(t.type), binary = ['fuse', 'clash', 'gate', 'hold'].includes(t.type);
       const allowed = unrestricted || (t.type !== 'source' && (side === ((t.dir + 2) & 3) || (binary && side === ((t.dir + 3) & 3))));
       if (values.length && !allowed) reject('stored packet on an illegal ingress');
-      node.queues[side].data = values.map(packet); queued += values.length;
+      node.queues[side].data = values.map(value => packet(value)); queued += values.length;
     }
     const values = array(entry.source, engine.maxQueue, 'source queue');
     if (values.length && t.type !== 'source') reject('source queue on non-source');
-    node.sourceQueue.data = values.map(packet); queued += values.length;
+    node.sourceQueue.data = values.map(value => packet(value, t.label)); queued += values.length;
   }
   let lastAt = -1;
   for (const bucket of array(s.pending, engine.maxEvents, 'pending events')) {
@@ -396,9 +539,11 @@ function restoreEngineState(s) {
       const out = { kind: event.kind, id: event.id, side: event.side, value: event.value, seq: event.seq };
       if (engine.provenance) {
         if (event.kind === 'input') {
-          if (typeof event.origin !== 'string' || event.origin.length > 125) reject('invalid input identity');
-          out.origin = event.origin;
-        } else out.cause = cause(event.cause);
+          out.origin = inputOrigin(event.origin, nodes[event.id].tile.label);
+        } else {
+          out.cause = cause(event.cause);
+          out.lineage = lineage(event.lineage, at);
+        }
       }
       return out;
     });
@@ -416,6 +561,10 @@ function restoreEngineState(s) {
     if (!object(output) || !ports.has(output.port) || !integer(output.value) || !integer(output.tick, 0, s.tick) || output.tick < outputTick) reject('invalid output record');
     outputTick = output.tick; return { port: output.port, value: output.value, tick: output.tick };
   });
+  const quiescentSince = Object.hasOwn(s, 'quiescentSince') ? s.quiescentSince : null;
+  if (quiescentSince !== null && (
+    s.halted || scheduled || active.length || !integer(quiescentSince, Math.max(0, outputTick), Math.max(0, s.tick - 1))
+  )) reject('invalid quiescence onset');
   const faultCodes = new Set(['CLOCK_LIMIT', 'EVENT_LIMIT', 'ILLEGAL_INGRESS', 'QUEUE_LIMIT', 'NUMERIC_OVERFLOW', 'OPEN_CHANNEL']);
   const faults = array(s.faults, 1, 'faults').map(fault => {
     if (!object(fault) || !faultCodes.has(fault.code) || typeof fault.message !== 'string' || fault.message.length > 2048 || !integer(fault.tick, 0, s.tick)) reject('invalid fault');
@@ -459,16 +608,39 @@ function restoreEngineState(s) {
   });
   const outputIds = array(evidence.outputIds, engine.maxEvents, 'capture identities').map(cause);
   if (outputIds.length !== (engine.provenance ? outputs.length : 0)) reject('capture identity count mismatch');
-  const ordinals = array(evidence.inputOrdinals, engine._sources.size, 'input ordinals');
-  for (const pair of ordinals) if (!Array.isArray(pair) || pair.length !== 2 || !engine._sources.has(pair[0]) || !integer(pair[1], 1)) reject('invalid input ordinal');
-  if (new Set(ordinals.map(v => v[0])).size !== ordinals.length) reject('duplicate input ordinal');
-  if (!engine.provenance && (journal.length || ordinals.length || evidence.nextId !== 1)) reject('provenance present while disabled');
+  const outputRoots = hasLineage
+    ? Array.from(array(evidence.outputRoots, outputIds.length, 'capture roots'), (value, i) => lineage(value, outputs[i].tick))
+    : outputIds.map(() => null);
+  if (outputRoots.length !== outputIds.length) reject('capture root count mismatch');
+  const arbitrationsDropped = natural(hasLineage ? evidence.arbitrationsDropped : 0, 'dropped arbitration count', counters.sequence);
+  let arbitrationTick = -1, arbitrationTile = -1;
+  const arbitrations = Array.from(array(hasLineage ? evidence.arbitrations : [], engine.journalLimit, 'arbitrations'), record => {
+    if (!object(record) || !integer(record.tick, Math.max(0, arbitrationTick), s.tick)) reject('invalid arbitration');
+    const node = engine._byKey.get(key(record.x, record.y));
+    if (!node || !['track', 'sink'].includes(node.tile.type) || (record.tick === arbitrationTick && node.id <= arbitrationTile)) reject('invalid arbitration destination');
+    arbitrationTick = record.tick;
+    arbitrationTile = node.id;
+    const arrivals = array(record.arrivals, 4, 'arbitration arrivals');
+    if (arrivals.length < 2 || new Set(arrivals.map(arrival => arrival?.side)).size !== arrivals.length) reject('invalid arbitration contenders');
+    let seq = -1;
+    const checked = Array.from(arrivals, arrival => {
+      if (!object(arrival) || !integer(arrival.side, 0, 3) || !integer(arrival.seq, seq + 1, counters.sequence - 1) || !integer(arrival.value)) reject('invalid arbitration arrival');
+      const [dx, dy] = DIRS[arrival.side];
+      if (arrival.x !== node.tile.x + dx || arrival.y !== node.tile.y + dy || !engine._byKey.has(key(arrival.x, arrival.y))) reject('invalid arbitration sender');
+      seq = arrival.seq;
+      return { x: arrival.x, y: arrival.y, seq, side: arrival.side, value: arrival.value };
+    });
+    return { tick: record.tick, x: node.tile.x, y: node.tile.y, arrivals: checked };
+  });
+  if (!engine.provenance && (journal.length || ordinals.length || roots.length || arbitrations.length || arbitrationsDropped || evidence.nextId !== 1)) reject('provenance present while disabled');
   if (!engine.trace && (flights.length || history.length || heat.length)) reject('trace present while disabled');
-  engine.tick = s.tick; engine.halted = s.halted;
+  engine.tick = s.tick; engine.halted = s.halted; engine.quiescentSince = quiescentSince;
   engine._sequence = counters.sequence; engine._queued = queued; engine._scheduled = scheduled;
   engine._emissions = counters.emissions; engine._transitions = counters.transitions;
   engine.outputs = outputs; engine.faults = faults; engine.flights = flights; engine.history = history; engine.heat = new Map(clone(heat));
-  engine._evidenceSeq = evidence.nextId; engine._inputOrdinals = new Map(clone(ordinals)); engine.journal = journal; engine.outputEvidence = outputIds;
+  engine._evidenceSeq = evidence.nextId; engine._inputOrdinals = inputOrdinals; engine.journal = journal; engine.outputEvidence = outputIds;
+  engine._roots = roots; engine._outputRoots = outputRoots;
+  engine.arbitrations = arbitrations; engine.arbitrationsDropped = arbitrationsDropped;
   return engine;
 }
 
