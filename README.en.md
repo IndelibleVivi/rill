@@ -98,22 +98,18 @@ The following commands verify the engine and puzzles, build the studio and audit
 npm test
 npm run verify:all
 npm run build
-npm run verify:freeze
-npm run audit:quiet
+npm run verify:build
 ```
 
-The freeze check compares 35 protected files, including the engine, contracts and all 28 machine and puzzle JSON files, against tracked baseline locks. Both language editions use the same programs and validation rules. The build also produces static web entries and `dist/RILL-Studio-source.zip`.
+`verify:build` checks both offline editions, their embedded programs and the verification worker. In a Git checkout containing the original release, `npm run verify:archive-v2` checks the historical 2.8.0 files against their archived hashes.
 
-For browser verification, add Python Playwright and Chromium to your development environment. This example runs the English flow and saves its own reports and screenshots.
+Run the bilingual browser smoke test with Python Playwright and its Chromium browser.
 
 ```sh
-python -m pip install playwright
-python -m playwright install chromium
-python tools/quiet-browser-smoke.py --html dist/RILL-Studio-en.html \
-  --report-dir reports/quiet/browser-en --screenshots artifacts/browser-en
+python3 -m pip install playwright
+python3 -m playwright install chromium
+npm run test:browser
 ```
-
-This checks drawing, playback, tracing, the six campaign levels, the first investigation, probes and a specimen round trip. Browser results depend on successfully launching Chromium and completing those interactions. Node checks and static renderer audits do not establish browser behavior or frame rate.
 
 A fresh clone includes the tracked baseline locks under `reports/`. Verification and audit commands generate local reports there. The source download contains the two tracked locks. GitHub Pages deploys the contents of `dist/rill-web.zip` from a successful build on the public `main` branch. Historical measurements in the documentation retain their original version and test conditions.
 

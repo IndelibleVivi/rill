@@ -831,8 +831,7 @@ document.addEventListener('keydown',e=>{
 });
 
 export function bootStudio(){
-  panels.mount();
-  $('coordinates').hidden=true;
+  panels.bindActions();
   applyTheme();applySound();applyAtmosphere();
   const alternate=$('language-link');
   if(alternate)language={href:alternate.getAttribute('href'),lang:alternate.hreflang,label:alternate.getAttribute('aria-label'),text:alternate.textContent};

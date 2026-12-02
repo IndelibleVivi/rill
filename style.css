@@ -94,7 +94,6 @@ body[data-editing="true"] #field,body[data-active-tool="probe"] #field { cursor:
 #work-kicker { color:var(--signal); font-weight:600; }
 .work-index { display:inline-flex; align-items:center; padding-left:10px; min-height:20px; border-left:1px solid var(--line); color:var(--muted); font:12px var(--sans); text-decoration:none; pointer-events:auto; }
 .work-index:hover { color:var(--ink); text-decoration:underline; }
-.entry-portals { display:none; }
 .experiment-bar { display:flex; align-items:center; gap:14px; min-height:24px; margin-top:14px; pointer-events:auto; }
 .branch-legend { display:flex; gap:14px; align-items:center; font:12px var(--mono); }
 .branch-legend>span { display:flex; gap:6px; align-items:center; white-space:nowrap; }

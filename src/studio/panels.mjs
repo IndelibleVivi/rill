@@ -19,88 +19,15 @@ export function createPanels(getState,actions){
     CLOCK_LIMIT:t('试跑达到时间上限。','The run reached its tick limit.'),
     EVENT_LIMIT:t('试跑达到待处理事件上限。','The run reached its pending event limit.'),
   };
-  function mount(){
-    document.querySelector('.entry-portals').remove();
-    $('verify').remove();
-    $('run-experiment').remove();
-    const title=document.querySelector('.work-title');
-    title.insertAdjacentHTML('afterbegin','<div class="work-heading"><a class="work-index" id="work-index" href="#play"></a></div>');
-    title.firstElementChild.prepend($('work-kicker'));
-    title.querySelector('.title-subline').replaceWith($('coordinates'));
-    title.append(document.querySelector('.experiment-bar'));
-    const notes=document.createElement('div');
-    notes.className='work-notes';
-    title.before(notes);
-    notes.append(title,$('inspector'));
-
-    const workConsole=document.createElement('div'),dock=document.createElement('div');
-    const belt=$('toolbelt'),edits=$('edit-bar'),scope=$('scope'),transport=$('transport');
-    workConsole.id='work-console';
-    transport.before(workConsole);
-    dock.id='build-dock';
-    edits.querySelector('.dock-label').remove();
-    edits.append($('build-hint'));
-    dock.append(edits,belt);
-    workConsole.append(dock,transport,scope);
-    belt.setAttribute('role','group');
-    belt.setAttribute('aria-label',t('建造工具与材料','Building tools and materials'));
-
-    const trial=document.createElement('details'),inputs=document.querySelector('.experiment-inputs');
-    trial.id='trial-inputs';
-    trial.innerHTML=`<summary>${t('试跑输入','Trial Inputs')}</summary>`;
-    inputs.before(trial);
-    trial.append(inputs);
-    scope.insertAdjacentHTML('beforeend',`<section id="trial-reading" class="trial-reading" aria-label="${t('试跑读数','Trial readout')}" hidden>
-      <div class="trial-reading-values" role="status">
-        <div class="trial-reading-head"><span id="trial-kind"></span><span id="trial-clock"></span></div>
-        <div id="trial-output" class="trial-output" hidden><span id="trial-port"></span><strong id="trial-charge"></strong></div>
-      </div>
-      <p id="trial-note" class="trial-note" role="status"></p>
-      <button type="button" id="trial-action" class="text-button trial-action" hidden></button>
-    </section>`);
+  function bindActions(){
     on('trial-action',actions.inspectTrial);
-
-    $('scope').querySelector('header').insertAdjacentHTML('afterend',`<section id="divergence-reading" class="divergence-reading" aria-label="${t('分歧读数','Divergence readings')}" hidden>
-      <div class="divergence-values" role="group" aria-label="${t('两路输出','Compared outputs')}">
-        <div class="divergence-output"><span id="divergence-port" class="divergence-port"></span><small id="divergence-ordinal"></small></div>
-        ${['a','b'].map(side=>`<button id="divergence-${side}" type="button" class="divergence-branch" data-branch="${side}" aria-pressed="false">
-          <span class="divergence-branch-name">${side.toUpperCase()}</span><small></small><strong></strong>
-        </button>`).join('')}
-      </div>
-      <button id="divergence-operation" type="button" class="divergence-operation">
-        <span id="divergence-operation-label"></span><strong id="divergence-operation-value"></strong>
-      </button>
-      <div class="divergence-actions">
-        <button id="divergence-events" type="button" class="text-button">${t('记录 ↗','Events ↗')}</button>
-        <button id="divergence-dismiss" type="button" class="icon-button" aria-label="${t('收起分歧读数','Close divergence readings')}">×</button>
-      </div>
-    </section>`);
-    $('jump-divergence').setAttribute('aria-controls','divergence-reading');
     on('divergence-a',()=>actions.traceDivergence('a'));
     on('divergence-b',()=>actions.traceDivergence('b'));
     on('divergence-operation',actions.locateDivergenceOperation);
     on('divergence-events',actions.showEvidenceDetails);
     on('divergence-dismiss',actions.dismissDivergence);
-
-    const play=$('play'),view=document.createElement('div');
-    $('primary-action').before(play);
-    play.className='play-button';
-    play.hidden=false;
-    play.removeAttribute('tabindex');
-    play.removeAttribute('aria-hidden');
-    $('step').textContent='⏭︎';
-    const inspectorToggle=$('inspector-toggle');
-    inspectorToggle.setAttribute('aria-controls','inspector');
-    inspectorToggle.setAttribute('aria-expanded','false');
-    transport.querySelector('.transport-meta').append(inspectorToggle);
-    view.className='transport-view';
-    const toggles=document.querySelector('.field-toggles');
-    toggles.setAttribute('role','group');
-    toggles.setAttribute('aria-label',t('画布视图','Canvas views'));
-    toggles.insertAdjacentHTML('beforeend',`<button id="view-probe" title="${probeHint()}" aria-pressed="false">${names.probe}</button>`);
+    $('view-probe').title=probeHint();
     on('view-probe',()=>actions.selectTool('probe'));
-    view.append(toggles,document.querySelector('.zoom-controls'));
-    transport.prepend(view);
   }
   function renderTrial(trial,evidence){
     const reading=$('trial-reading');
@@ -428,5 +355,5 @@ export function createPanels(getState,actions){
       <button id="evidence-details" class="text-button">${t(`${count} 条真实事件 ↗`,`${count} Recorded ${count===1?'Event':'Events'} ↗`)}</button>`;
     on('clear-evidence',actions.clearEvidence);on('evidence-details',actions.showEvidenceDetails);
   }
-  return {mount,renderInputDisclosure,renderTrial,renderCatalog,renderToolbelt,renderMetrics,renderInputs,renderMission,renderCase,renderStage,renderExperimentSummary,renderSelection,updateQueues,renderEvidence};
+  return {bindActions,renderInputDisclosure,renderTrial,renderCatalog,renderToolbelt,renderMetrics,renderInputs,renderMission,renderCase,renderStage,renderExperimentSummary,renderSelection,updateQueues,renderEvidence};
 }

@@ -15,10 +15,9 @@
     "serve": "python3 -m http.server 4173 --directory dist",
     "verify:investigations": "node tools/verify-investigations.mjs",
     "verify:all": "node tools/verify.mjs && node tools/verify-investigations.mjs",
-    "test:browser": "python tools/browser-smoke.py --html dist/RILL.html",
-    "audit:studio": "npm run audit:quiet",
-    "verify:freeze": "node tools/studio-freeze.mjs",
-    "audit:quiet": "node tools/quiet-audit.mjs && node tools/quiet-strokes-audit.mjs && node tools/quiet-physics-audit.mjs && node tools/quiet-audio-audit.mjs"
+    "test:browser": "python3 tools/browser-smoke.py",
+    "verify:build": "node tools/quiet-audit.mjs",
+    "verify:archive-v2": "node tools/studio-freeze.mjs"
   },
   "engines": {
     "node": ">=20"

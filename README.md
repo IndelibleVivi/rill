@@ -79,20 +79,18 @@ npm run build
 npm test
 npm run verify:all
 npm run build
-npm run verify:freeze
-npm run audit:quiet
+npm run verify:build
 ```
 
 - `npm test` 检查材料规则、真实蓝图、保存恢复、回放与来源记录。
 - `npm run verify:all` 用实际蓝图验算大师机器、六关启蒙与五份调查。报告由命令生成到 `reports/`。
-- `npm run verify:freeze` 对照基线核验 35 个保护文件，其中包括引擎、验收器和 28 份 JSON。先构建，再用 `npm run audit:quiet` 审计当前产物的布局、绘制、铺轨、庭院物理和声音。
-- 装好 Python Playwright 和 Chromium 后，可以复跑最终单文件的浏览器交互。用英文文件路径运行同一脚本即可检查英文版。
+- `npm run verify:build` 检查两个离线文件、自带的程序与验算 worker。要复核 2.8.0 的历史文件，在包含原始提交的 Git checkout 执行 `npm run verify:archive-v2`。
+- 安装 Python Playwright 和配套 Chromium 后，运行双语浏览器冒烟检查。
 
 ```sh
-python -m pip install playwright
-python -m playwright install chromium
-python tools/quiet-browser-smoke.py --html dist/RILL-Studio.html \
-  --report-dir reports/quiet/browser-zh --screenshots artifacts/browser-zh
+python3 -m pip install playwright
+python3 -m playwright install chromium
+npm run test:browser
 ```
 
 单独验算自己做的机器时，将导出的 JSON 交给对应合同。
