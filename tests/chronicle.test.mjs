@@ -198,6 +198,12 @@ test('RILLX1 reads bytes produced by the original encoder and round trips option
   assert.deepEqual(decodeSpecimen(v3Code), {
     ...specimen, comparison: { matchValue: false, matchTick: false, matchLineage: true, ports: ['x'] },
   });
+  const reference = structuredClone(original.blueprint);
+  reference.cells.find(cell => cell.type === 'sink').label = 'reference-only';
+  const referenceVoice = { enabled: true, pitchMode: 'channel', bindings: [{ port: 'reference-only', pitch: 3 }] };
+  assert.deepEqual(decodeSpecimen(encodeSpecimen({
+    ...original, comparison: { timing: 'sequence' }, reference, instrument: referenceVoice
+  })).instrument, referenceVoice);
   for (const bindings of [
     [{ port: 'a', pitch: 0 }], [{ x: 2, y: 0, pitch: 1 }], [{ port: 'x', pitch: 5 }],
     [{ port: 'x', pitch: 0, x: 0 }], [{ port: 'x', pitch: 1 }, { port: 'x', pitch: 2 }],

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Dependency-free build: preserve module code once, embed programs, package offline. */
-import { readFile, writeFile, mkdir, readdir, copyFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, readdir, copyFile, rm } from 'node:fs/promises';
 import { resolve, dirname, relative, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
@@ -135,13 +135,9 @@ const offlineEn = inlineShell(en, 'Offline edition · No network required', 'Cor
 await writeFile(resolve(DIST, 'RILL.html'), offline);
 await writeFile(resolve(DIST, 'RILL-Studio.html'), offline);
 await writeFile(resolve(DIST, 'RILL-Studio-en.html'), offlineEn);
-await copyFile(resolve(ROOT,'tools/studio-viewports.html'),resolve(DIST,'RILL-Viewports.html'));
-const viewportTemplate = await readFile(resolve(ROOT,'tools/quiet-viewports.html'),'utf8');
-const geometrySource = await readFile(resolve(ROOT,'tools/quiet-dom-geometry.mjs'),'utf8');
-await writeFile(resolve(DIST,'RILL-Quiet-Viewports.html'),viewportTemplate.replace(
-  '/* RILL_QUIET_DOM_GEOMETRY */',
-  ()=>geometrySource.replace('export function','function'),
-));
+// Remove specific artifacts from pre-v3 builds as dist may already exist.
+await Promise.all(['RILL-Viewports.html', 'RILL-Quiet-Viewports.html', 'src/studio/atmosphere.mjs']
+  .map(file => rm(resolve(DIST, file), { force: true })));
 
 for (const folder of ['src', 'blueprints', 'campaign', 'investigations', 'docs']) {
   let files = [];
@@ -173,7 +169,7 @@ const repairSpec = '.kiro/specs/repair-specimen/requirements.md';
 await mkdir(dirname(resolve(DIST, repairSpec)), {recursive:true});
 await copyFile(resolve(ROOT, repairSpec), resolve(DIST, repairSpec));
 sourceEntries.push({name: 'rill/' + repairSpec, bytes: await readFile(resolve(ROOT, repairSpec))});
-for (const file of ['index.html', 'en.html', 'style.css', 'bundle.js', 'worker.js', 'RILL.html', 'RILL-Studio.html', 'RILL-Studio-en.html', 'RILL-Viewports.html', 'RILL-Quiet-Viewports.html']) sourceEntries.push({ name: `rill/dist/${file}`, bytes: await readFile(resolve(DIST, file)) });
+for (const file of ['index.html', 'en.html', 'style.css', 'bundle.js', 'worker.js', 'RILL.html', 'RILL-Studio.html', 'RILL-Studio-en.html']) sourceEntries.push({ name: `rill/dist/${file}`, bytes: await readFile(resolve(DIST, file)) });
 sourceEntries.push({ name: 'rill/RILL.html', bytes: Buffer.from(offline) });
 sourceEntries.push({ name: 'rill/RILL-Studio.html', bytes: Buffer.from(offline) });
 sourceEntries.push({ name: 'rill/RILL-Studio-en.html', bytes: Buffer.from(offlineEn) });

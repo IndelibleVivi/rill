@@ -59,14 +59,7 @@ def check_workbench(page, locale):
     )
     # The first campaign board starts with a gap immediately after the source.
     # Place a real tile before stepping so tick zero can complete.
-    field = page.locator("#field")
-    x, y = page.evaluate(
-        """() => {
-            const { x, y, scale } = RILL_INSPECT().studio.camera;
-            return [x + 4.5 * scale, y + 5.5 * scale];
-        }"""
-    )
-    field.click(position={"x": x, "y": y})
+    click_cell(page, 4, 5)
     page.wait_for_function("RILL_INSPECT().cells === 3")
     tick = page.locator("#tick-label")
     step = page.locator("#step")
@@ -243,21 +236,169 @@ def check_forensics(page, dist, locale):
     check_view(page, locale, "#app")
 
 
-def check_offline(browser, dist, viewport, locale, file):
+def click_cell(page, column, row):
+    x, y = page.evaluate("""([column, row]) => {
+        const { x, y, scale } = RILL_INSPECT().studio.camera;
+        return [x + (column + 0.5) * scale, y + (row + 0.5) * scale];
+    }""", [column, row])
+    page.locator("#field").click(position={"x": x, "y": y})
+
+
+def step_to(page, target):
+    start = page.evaluate("RILL_INSPECT().tick")
+    assert start <= target
+    for _ in range(target - start):
+        page.keyboard.press(".")
+    expect(page.locator("#tick-label")).to_have_text(f"T {target:06d}")
+
+
+def oscillator_calls(page):
+    return page.evaluate("globalThis.smokeOscillators")
+
+
+def check_rhythm(page, locale, url, mobile):
+    # Observe the Web Audio scheduling API while forwarding each real call.
+    page.add_init_script("""(() => {
+        globalThis.smokeOscillators = [];
+        const create = AudioContext.prototype.createOscillator;
+        AudioContext.prototype.createOscillator = function () {
+            const oscillator = create.call(this);
+            const automate = oscillator.frequency.setValueAtTime.bind(oscillator.frequency);
+            oscillator.frequency.setValueAtTime = (frequency, time) => {
+                const result = automate(frequency, time);
+                smokeOscillators.push({frequency, type: oscillator.type});
+                return result;
+            };
+            return oscillator;
+        };
+    })();""")
+    page.goto(f"{url}#explore/masterworks/rhythm")
+    page.wait_for_function("RILL_INSPECT().id === 'rhythm'")
+    assert page.evaluate("RILL_INSPECT().cells") == 33
+    phase = page.locator("#phase-view")
+    page.locator("#reset").click()
+    onset = len(oscillator_calls(page))
+    expect(page.locator("#tick-label")).to_have_text("T 000000")
+    expect(phase).to_have_attribute("aria-pressed", "false")
+    check_view(page, locale, "#app")
+
+    page.locator("#view-probe").click()
+    click_cell(page, 5, 8)
+    page.locator("#view-probe").click()
+    settings = page.locator("#instrument-settings")
+    settings.locator("summary").click()
+    binding = settings.locator("[data-binding]").first
+    pitch = settings.locator("[data-pitch]").first
+    delay_option = binding.locator("option").filter(has_text=re.compile(r"\b5\s*,\s*8\b"))
+    expect(delay_option).to_have_count(1)
+    binding.select_option(delay_option.get_attribute("value"))
+    pitch_mode = settings.locator("#pitch-mode")
+    pitch_mode.select_option("value")
+    assert page.evaluate("RILL_INSPECT().instrument.pitchMode") == "value"
+    pitch_mode.select_option("channel")
+    pitch.select_option("3")
+    phase.click()
+    expect(phase).to_have_attribute("aria-pressed", "true")
+    assert len(oscillator_calls(page)) == onset == 0
+    configured = page.evaluate("RILL_INSPECT().instrument")
+    assert configured["enabled"] and configured["pitchMode"] == "channel"
+    assert {"x": 5, "y": 8, "pitch": 3} in configured["bindings"]
+
+    page.locator("#field").focus()
+    step_to(page, 40)
+    state = page.evaluate("RILL_INSPECT()")
+    original = state["outputs"]
+    assert sorted(channel["a"]["interval"] for channel in state["phase"]) == [11, 13, 17]
+    assert any(note["frequency"] == 660 for note in oscillator_calls(page)[onset:])
+
+    page.locator("#tab-specimens").click()
+    page.locator("#cabinet-export").click()
+    check_view(page, locale, "#modal")
+    compact = page.locator("#specimen-code").input_value()
+    assert compact.startswith("RILLX1:")
+    page.locator("#modal-close").click()
+
+    # The exported configuration persists independently of the master route.
+    page.goto(f"{url}#explore/lab")
+    page.wait_for_function("RILL_INSPECT().mode === 'sketch' && RILL_INSPECT().cells === 0")
+    page.locator("#tab-specimens").click()
+    page.locator("#cabinet-import").click()
+    page.locator("#blueprint-code").fill(compact)
+    page.locator("#do-import").click()
+    expect(page.locator("#modal")).to_be_hidden()
+    imported = page.evaluate("RILL_INSPECT()")
+    assert imported["mode"] == "sketch" and imported["cells"] == 33
+    assert imported["instrument"] == configured
+    assert imported["outputs"] == original
+
+    page.locator("#pin-reference").click()
+    page.locator('[data-tool="select"]').click()
+    click_cell(page, 5, 8)
+    parameter = page.locator("#tile-param")
+    expect(parameter).to_have_value("3")
+    parameter.fill("5")
+    page.locator("#apply-tile-param").click()
+    expect(parameter).to_have_value("5")
+    if phase.get_attribute("aria-pressed") == "false":
+        phase.click()
+    onset = len(oscillator_calls(page))
+    page.locator("#reset").click()
+    expect(page.locator("#tick-label")).to_have_text("T 000000")
+    assert len(oscillator_calls(page)) == onset
+    assert page.evaluate("RILL_INSPECT().studio.audio.activeVoices") == 0
+    page.locator("#field").focus()
+    step_to(page, 48)
+    measured = page.evaluate("RILL_INSPECT()")
+    lane = next(channel for channel in measured["phase"] if channel["binding"].get("x") == 5)
+    assert lane["a"]["interval"] == 13 and lane["b"]["interval"] == 11
+    assert (lane["a"]["latest"]["tick"], lane["b"]["latest"]["tick"], lane["phaseDelta"]) == (45, 39, 6)
+    notes = oscillator_calls(page)[onset:]
+    assert {note["type"] for note in notes if note["frequency"] == 660} >= {"sine", "triangle"}
+
+    phase.click()
+    expect(phase).to_have_attribute("aria-pressed", "false")
+    assert page.evaluate("RILL_INSPECT().studio.audio.activeVoices") == 0
+    page.locator("#reset").click()
+    expect(page.locator("#tick-label")).to_have_text("T 000000")
+    onset = len(oscillator_calls(page))
+    page.locator("#field").focus()
+    step_to(page, 48)
+    assert len(oscillator_calls(page)) == onset
+    assert page.evaluate("RILL_INSPECT().outputs") == measured["outputs"]
+
+    page.set_viewport_size(mobile)
+    check_view(page, locale, "#app")
+    expect(page.locator("#timeline")).to_be_visible()
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    without_dial = page.locator("#field").evaluate("canvas => canvas.toDataURL()")
+    phase.click()
+    expect(phase).to_have_attribute("aria-pressed", "true")
+    page.wait_for_function(
+        "before => document.querySelector('#field').toDataURL() !== before", arg=without_dial
+    )
+    assert len(oscillator_calls(page)) == onset
+    assert page.evaluate("RILL_INSPECT().phase") == measured["phase"]
+
+
+def check_offline(browser, dist, viewport, mobile, locale, file):
     url = (dist / file).as_uri()
-    context = browser.new_context(viewport=viewport, offline=True, reduced_motion="reduce")
-    try:
-        page, errors = new_page(context, (url, "blob:", "data:"))
-        page.goto(url)
-        check_workbench(page, locale)
-        check_forensics(page, dist, locale)
+    for scenario in ("forensics", "rhythm"):
+        context = browser.new_context(viewport=viewport, offline=True, reduced_motion="reduce")
+        try:
+            page, errors = new_page(context, (url, "blob:", "data:"))
+            if scenario == "forensics":
+                page.goto(url)
+                check_workbench(page, locale)
+                check_forensics(page, dist, locale)
+            else:
+                check_rhythm(page, locale, url, mobile)
+        except Exception as error:
+            if errors:
+                raise AssertionError("\n".join(errors)) from error
+            raise
+        finally:
+            context.close()
         assert not errors, errors
-    except Exception as error:
-        if errors:
-            raise AssertionError("\n".join(errors)) from error
-        raise
-    finally:
-        context.close()
 
 
 def main():
@@ -285,8 +426,8 @@ def main():
                     for viewport in (desktop, mobile):
                         check_web(browser, base, viewport, locale, web)
                         print(f"PASS {locale} web {viewport['width']}px", flush=True)
-                    check_offline(browser, dist, desktop, locale, offline)
-                    print(f"PASS {locale} offline {offline} (workbench and forensics)", flush=True)
+                    check_offline(browser, dist, desktop, mobile, locale, offline)
+                    print(f"PASS {locale} offline {offline} (workbench, forensics and rhythm)", flush=True)
         finally:
             server.shutdown()
             thread.join()

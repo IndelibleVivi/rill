@@ -74,7 +74,7 @@ The **Archive** exports a `RILL1` blueprint containing the spatial structure, or
 
 Foreground drops, queues, output readings and causal paths come from actual engine state and events. Animation interpolates existing flights without advancing the computation. Earlier events can fall outside the retained log, and an incomplete trace is identified as such. A comparison describes the chosen inputs and observation window. A bounded search finding no witness establishes only that none was found in its stated search domain.
 
-The pale background spheres and ambient air belong to a separate scene. They do not carry RILL values or affect verification. **◌** disables the atmosphere, and global mute silences both ambience and event sounds. Browser audio starts after a user gesture.
+Open **Phase & sound**, then use **Voice mapping** to select up to three collectors or cell probes. A and B share a phase clock measured from actual arrivals. Choose a pitch per voice or map each charge modulo five. Stepping a real event sounds it after a user gesture. Switch the instrument off to hide the dial and mute all voices at the current cursor.
 
 RILL uses invented discrete dynamics. Active copying and fixed-charge tiles mean it makes no claim of global fluid mass conservation. The finite grid and safe-integer implementation have resource bounds. The finite-state machine demonstrates compiled transitions, without claiming Turing completeness for the studio.
 

@@ -1,7 +1,7 @@
 /** RILL Studio: a view of executed state. No simulation, DOM, timers or mutations. */
 import { DIRS } from '../engine.mjs';
 import { getPalette } from './themes.mjs';
-import { drawAtmosphere } from './atmosphere.mjs';
+import { phaseReading } from './phase.mjs';
 import { occupiedBounds } from './layout.mjs';
 import { t } from './locale.mjs';
 import { selectedArbitration } from './evidence.mjs';
@@ -61,16 +61,6 @@ export function drawMaterial(ctx, type, x, y, size, dir, color) {
     case 'delay': l([[-12,0],[-7,0]]); l([[7,0],[12,0]]); c(7); l([[0,-5],[0,0],[3,2]]); break;
     case 'stamp': l([[-12,0],[-7,0]]); l([[7,0],[12,0]]); c(7); c(3, true); break;
   }
-  ctx.restore();
-}
-
-function drawPaper(ctx, m, p) {
-  if(!m.transparentPaper){ctx.fillStyle=p.bg;ctx.fillRect(0,0,m.width,m.height);}
-  if(m.atmosphereEnabled===false||!m.atmosphere?.enabled)return;
-  const {x,y,width,height}=m.plate||{x:0,y:0,width:m.width,height:m.height};
-  ctx.save();
-  ctx.translate(x,y);
-  drawAtmosphere(ctx,m.atmosphere,width,height,p,m.theme==='dark');
   ctx.restore();
 }
 
@@ -574,54 +564,94 @@ function drawSourceReadiness(ctx,m,p,now,labels){
   return count;
 }
 
-function phaseScene(m) {
-  const r = m.sceneRect || {x:28,y:140,width:Math.max(280,m.width - 370),height:Math.max(240,m.height - 330)};
-  return {r,cx:r.x + r.width * .5,cy:r.y + r.height * .53,radius:Math.max(60,Math.min(r.width * .41,r.height * .39))};
-}
-
-function drawPhase(ctx, m, p) {
-  const channels = [0,1,2].map(i => m.engine.outputs.filter(e => e.port === `pulse${i}`));
-  const periods = channels.map(c => c.length > 1 ? c[1].tick - c[0].tick : 0), colors = [p.brass,p.red,p.blue];
-  const {r,cx,cy,radius} = phaseScene(m);
-  const heading=t('EVENT INTERFERENCE · 实际抵达的叠相','EVENT INTERFERENCE · Arrival phases',m.english===true);
-  ctx.font = `10px ${MONO}`;ctx.textAlign = 'left';ctx.fillStyle = p.muted;ctx.fillText(heading,r.x + 12,r.y + 18);
-  for (let ring = 1;ring <= 3;ring++) {ctx.strokeStyle = p.grid;ctx.lineWidth = 1;circle(ctx,cx,cy,radius * ring / 3);}
-  for (let i = 0;i < 24;i++) {const a = i * TAU / 24;ctx.strokeStyle = p.outline;ctx.lineWidth = .7;line(ctx,[[cx + Math.cos(a) * radius,cy + Math.sin(a) * radius],[cx + Math.cos(a) * (radius + (i % 2 ? 4 : 8)),cy + Math.sin(a) * (radius + (i % 2 ? 4 : 8))]]);}
-  if (periods.every(period => period > 0)) {
-    const events = m.engine.outputs.filter(e => /^pulse[0-2]$/.test(e.port)).slice(-4500);let previous = null;
-    for (const event of events) {
-      const angles = periods.map((period,i) => (event.tick - channels[i][0].tick) / period * TAU);
-      const x = cx + radius * angles.reduce((sum,a) => sum + Math.cos(a),0) / 3,y = cy + radius * angles.reduce((sum,a) => sum + Math.sin(a),0) / 3;
-      if (previous) {ctx.save();ctx.strokeStyle = p.brass;ctx.globalAlpha = .12;ctx.lineWidth = .65;line(ctx,[[previous.x,previous.y],[x,y]]);ctx.restore();}
-      ctx.fillStyle = colors[+event.port.slice(-1)];circle(ctx,x,y,1.55,true);previous = {x,y};
-    }
-    if (previous) {ctx.fillStyle = p.ink;circle(ctx,previous.x,previous.y,3,true);}
-  } else label(ctx,t('运行后，每滴信号会留下一个真实刻点。','Run the machine to mark each arrival.',m.english===true),cx,cy,'center',p,p.muted,12);
-  for (let i = 0;i < 3;i++) {ctx.font = `11px ${MONO}`;ctx.fillStyle = i === 0 ? p.brassText : colors[i];ctx.textAlign = 'left';ctx.fillText(`0${i + 1}   ${periods[i] ? periods[i] + 'T' : '—'}  ·  ${channels[i].length} drops`,r.x + 12,r.y + r.height - 34 + i * 16);}
-}
-
-function drawPalimpsest(ctx, m, p) {
-  const choose = (archive,engine) => m.recordThrough > 0 && m.engine.tick <= m.recordThrough ? archive || [] : engine?.outputs || [];
-  const a = choose(m.recordA,m.engine).filter(e => !e.port.startsWith('_') && e.tick < m.engine.tick), b = choose(m.recordB,m.referenceEngine).filter(e => !e.port.startsWith('_') && e.tick < m.engine.tick);
-  const {r,cx,cy,radius} = phaseScene(m), end = Math.max(m.experimentHorizon || 1,m.engine.tick,1);
-  const heading=t('AFTERPHASE · 两条真实历史的余相','AFTERPHASE · Two recorded histories',m.english===true);
-  ctx.font = `10px ${MONO}`;ctx.fillStyle = p.muted;ctx.textAlign = 'left';ctx.fillText(heading,r.x + 12,r.y + 18);
-  for (let i = 0;i < 4;i++) {ctx.strokeStyle = p.grid;ctx.lineWidth = 1;circle(ctx,cx,cy,radius * (.4 + i * .2));}
-  const ports = [...new Set([...a,...b].map(e => e.port))], periods = ports.map(port => {const ev = b.filter(e => e.port === port);return ev.length > 1 ? ev[1].tick - ev[0].tick : 0;});
-  const gcd = (a,b) => b ? gcd(b,a % b) : a;
-  const cycle = periods.length > 1 && periods.every(period => period > 0) ? periods.reduce((a,b) => a / gcd(a,b) * b,1) : end;
-  const render = (events,color,ghost) => {
-    let previous = null;
-    for (const e of events.slice(-3000)) {
-      const phase = (e.tick % cycle) / cycle * TAU - Math.PI / 2,rad = radius * (.45 + .12 * ports.indexOf(e.port) + .3 * e.tick / end),x = cx + Math.cos(phase) * rad,y = cy + Math.sin(phase) * rad;
-      ctx.strokeStyle = color;ctx.fillStyle = color;
-      if (previous) {ctx.globalAlpha = .24;ctx.lineWidth = .7;line(ctx,[[previous.x,previous.y],[x,y]]);}
-      ctx.globalAlpha = .9;ctx.lineWidth = 1;circle(ctx,x,y,ghost ? 2.1 : 1.7,!ghost);previous = {x,y};
-    }
-    ctx.globalAlpha = 1;
+function drawPhaseInstrument(ctx,m,p) {
+  const rect=m.phaseRect;
+  if (!m.instrument?.enabled || !rect || rect.width<12 || rect.height<12) return;
+  const channels=m.phase??phaseReading(m.engine,m.referenceEngine,m.instrument.bindings,m.showComparison);
+  const {x,y,width,height}=rect;
+  ctx.save();ctx.globalAlpha=1;ctx.setLineDash([]);
+  ctx.fillStyle=p.plate;ctx.fillRect(x,y,width,height);
+  ctx.strokeStyle=p.outline;ctx.lineWidth=.8;ctx.strokeRect(x+.5,y+.5,width-1,height-1);
+  const pad=Math.min(10,width*.06), heading=height>=49?18:0;
+  const text=(value,tx,ty,max,color,size=10)=>{
+    ctx.font=`${size}px ${MONO}`;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=color;
+    if(max>0)ctx.fillText(value,tx,ty,max);
   };
-  render(b,p.blue,true);render(a,p.brass,false);
-  label(ctx,`A ${a.length}  /  B ${b.length} · T${m.engine.tick}`,cx,r.y + r.height - 15,'center',p,p.muted,11);
+  const period=channels[0]?.period;
+  if (heading) {
+    const title=t('相位','Phase',m.english),clock=period?` · ${period}T`:'';
+    text(title+clock,x+pad,y+11,width-2*pad,p.ink,11);
+    ctx.strokeStyle=p.grid;line(ctx,[[x+pad,y+heading],[x+width-pad,y+heading]]);
+  }
+  if (!channels.length) {
+    text(t('绑定出口或探针','Bind a sink or probe',m.english),x+pad,y+heading+(height-heading)/2,width-2*pad,p.muted);
+    ctx.restore();
+    return;
+  }
+  const body=height-heading, dialWidth=width*.44;
+  const maxRadius=Math.min(dialWidth*.43,(body-12)*.48);
+  const hasDial=maxRadius>=7;
+  const cx=x+dialWidth/2,cy=y+heading+body/2,tx=x+(hasDial?dialWidth:pad),maxText=x+width-pad-tx;
+  const spacing=Math.min(maxRadius/(channels.length+.44),15);
+  const rowHeight=body/channels.length;
+  for (const [i,{binding,a,b,phaseOrigin,phaseDelta}] of channels.entries()) {
+    const radius=maxRadius-i*spacing, rowY=y+heading+(i+.5)*rowHeight;
+    if (hasDial) {
+      ctx.strokeStyle=p.grid;ctx.lineWidth=.8;circle(ctx,cx,cy,radius);
+      ctx.strokeStyle=p.outline;line(ctx,[[cx,cy-radius-2],[cx,cy-radius+2]]);
+      for (const [side,branch] of [['a',a],['b',b]]) {
+        if (!branch) continue;
+        const pigment=side==='a'?p.red:p.blue;
+        const recent=branch.events.slice(-36);
+        const split=b?Math.min(2.5,spacing*.19):0;
+        const track=radius+(side==='a'?-split:split);
+        ctx.fillStyle=pigment;ctx.strokeStyle=pigment;ctx.lineWidth=1.3;
+        const angles=new Set();
+        for (let j=recent.length-1;j>=0;j--) {
+          const event=recent[j], newest=j===recent.length-1;
+          const position=period?((event.tick-phaseOrigin)%period+period)%period:0;
+          if (angles.has(position)) continue;
+          angles.add(position);
+          const angle=(period?position/period*TAU:0)-Math.PI/2;
+          const px=cx+Math.cos(angle)*track,py=cy+Math.sin(angle)*track;
+          const r=newest?clamp(spacing*.32,1.8,4):clamp(spacing*.19,1.1,2.4);
+          ctx.globalAlpha=newest?1:.46;
+          if (side==='a') circle(ctx,px,py,r,true);
+          else diamond(ctx,px,py,r+.25);
+        }
+        ctx.globalAlpha=1;
+      }
+    }
+    const name=binding.port??`P ${binding.x},${binding.y}`;
+    const format=(side,branch)=>{
+      const range=branch.intervalRange, varying=range&&range[0]!==range[1];
+      const interval=branch.interval==null?'—':`${branch.interval}T`;
+      const latest=branch.latest?`@T${branch.latest.tick}`:'';
+      const detail=varying?` [${range[0]}–${range[1]}]`:latest?' '+latest:'';
+      return `${side} ${interval}${detail}${branch.truncated?' *':''}`;
+    };
+    const aText=format('A',a),bText=b?format('B',b):'';
+    if (rowHeight>=28) {
+      text(name,tx,rowY-9,maxText,p.ink,11);
+      ctx.font=`10px ${MONO}`;
+      const aWidth=ctx.measureText(aText).width;
+      if (!b || aWidth+ctx.measureText(bText).width+9<=maxText) {
+        text(aText,tx,rowY+5,maxText,p.red);
+        if(b)text(bText,tx+aWidth+9,rowY+5,maxText-aWidth-9,p.blue);
+      } else {
+        text(aText,tx,rowY+3,maxText,p.red,9);
+        text(bText,tx,rowY+13,maxText,p.blue,9);
+      }
+      if (b && phaseDelta!=null && rowHeight>=48) {
+        text(`Δ ${phaseDelta>0?'+':''}${phaseDelta}T`,tx,rowY+20,maxText,p.muted,9);
+      }
+    } else {
+      const value = branch => branch.interval==null ? branch.latest?`@${branch.latest.tick}`:'—'
+        : `${branch.interval}${branch.intervalRange[0]!==branch.intervalRange[1]?'~':''}`;
+      text(`${name} · A ${value(a)}${b?` / B ${value(b)}`:''}`,tx,rowY,maxText,p.ink,clamp(rowHeight-1,1,9));
+    }
+  }
+  ctx.restore();
 }
 
 /** CSS-pixel drawing. Caller sets the backing-store DPR transform once on resize. */
@@ -630,11 +660,9 @@ export function renderField(ctx, model, now = 0) {
   const p = getPalette(m.theme);
   ctx.save();ctx.globalAlpha = 1;ctx.setLineDash([]);ctx.clearRect(0,0,m.width,m.height);
   if(m.plate){const r=m.plate;ctx.beginPath();ctx.rect(r.x,r.y,r.width,r.height);ctx.clip();}
-  drawPaper(ctx,m,p);
-  const info = {outputHits:[],portLabels:[],firstDropGuide:false,animationActive:Boolean(m.atmosphereEnabled!==false&&m.atmosphere?.enabled&&!m.atmosphere?.reducedMotion),waitingCount:0,pendingSourceCount:0};
+  if(!m.transparentPaper){ctx.fillStyle=p.bg;ctx.fillRect(0,0,m.width,m.height);}
+  const info = {outputHits:[],portLabels:[],firstDropGuide:false,animationActive:false,waitingCount:0,pendingSourceCount:0};
   if (!m.blueprint || !m.engine) {ctx.restore();return info;}
-  if (m.phaseView) {drawPhase(ctx,m,p);ctx.restore();return info;}
-  if (m.phasePalimpsest) {drawPalimpsest(ctx,m,p);ctx.restore();return info;}
   const cells = m.blueprint.cells, map = new Map(cells.map(c => [key(c.x,c.y),c])), s = m.camera.scale;
   drawGrid(ctx,m,p,occupiedBounds(m.blueprint));
   info.firstDropGuide=drawFirstDropGuide(ctx,m,p,now);
@@ -663,5 +691,7 @@ export function renderField(ctx, model, now = 0) {
   info.pendingSourceCount=drawSourceReadiness(ctx,m,p,now,info.portLabels);
   drawForensicMarks(ctx,m,p);
   info.animationActive=info.animationActive||!m.reducedMotion&&(info.firstDropGuide||evidencePulse||ripple||info.waitingCount>0||info.pendingSourceCount>0||m.running&&m.engine.flights.length>0);
-  ctx.restore();return info;
+  ctx.restore();
+  drawPhaseInstrument(ctx,m,p);
+  return info;
 }

@@ -46,12 +46,12 @@ function specimenComparison(rule = {}) {
   return { timing: normalized.matchTick ? 'exact' : 'sequence', ...(normalized.ports ? { ports: normalized.ports } : {}) };
 }
 
-export function instrumentSettings(instrument, blueprint) {
+export function instrumentSettings(instrument, blueprint, reference) {
   if (!instrument || typeof instrument !== 'object' || Array.isArray(instrument) ||
       Object.keys(instrument).some(k => !['enabled', 'bindings', 'pitchMode'].includes(k)) ||
       typeof instrument.enabled !== 'boolean' || !['channel', 'value'].includes(instrument.pitchMode) ||
       !Array.isArray(instrument.bindings) || instrument.bindings.length > 3) throw new TypeError('Invalid instrument settings');
-  const sinks = new Set(blueprint.cells.filter(c => c.type === 'sink').map(c => c.label));
+  const sinks = new Set([...blueprint.cells, ...(reference?.cells ?? [])].filter(c => c.type === 'sink').map(c => c.label));
   const seen = new Set();
   const bindings = Array.from(instrument.bindings, binding => {
     if (!binding || typeof binding !== 'object' || Array.isArray(binding) || !integer(binding.pitch, 0, 4)) throw new TypeError('Invalid instrument binding');
@@ -206,7 +206,7 @@ export function validateSpecimen(specimen) {
   const title = specimen.title ?? '无题实验', note = specimen.note ?? '', cursor = specimen.cursor ?? 0;
   if (typeof title !== 'string' || title.length > 120 || typeof note !== 'string' || note.length > 4000 || !integer(cursor, 0, 1_000_000)) throw new TypeError('Invalid experiment annotation or cursor');
   if (specimen.horizon !== undefined && !integer(specimen.horizon, Math.max(1, cursor), 1_000_000)) throw new TypeError('Experiment horizon must include the cursor and remain within 1000000 ticks');
-  const instrument = specimen.instrument === undefined ? undefined : instrumentSettings(specimen.instrument, specimen.blueprint);
+  const instrument = specimen.instrument === undefined ? undefined : instrumentSettings(specimen.instrument, specimen.blueprint, specimen.reference);
   return { format: 'rill-experiment/1', blueprint: clone(specimen.blueprint), ...(specimen.reference ? { reference: clone(specimen.reference) } : {}), inputs, comparison, title, note, cursor, ...(specimen.horizon !== undefined ? { horizon: specimen.horizon } : {}), ...(instrument ? { instrument } : {}) };
 }
 

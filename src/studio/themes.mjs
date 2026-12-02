@@ -6,7 +6,7 @@ export const PALETTES = Object.freeze({
     brass:'#495650', drop:'#852d22', red:'#9e3528', blue:'#345e82', signal:'#a23528',
     outline:'#74817a', badge:'#fafbf9', zero:'#242b28', brassText:'#4d5a53',
     coolPlate:'#e3e9e9',
-    locked:'#627069', atmosphereShade:'#a5b1a9', atmosphereLight:'#ffffff'
+    locked:'#627069'
   }),
   dark: Object.freeze({
     bg:'#202722', ink:'#edf0e9', muted:'#b4c0b6', grid:'#485850',
@@ -14,7 +14,7 @@ export const PALETTES = Object.freeze({
     brass:'#b3c3b5', drop:'#ffb9a2', red:'#f39285', blue:'#9bc5e2', signal:'#f99e87',
     outline:'#85988a', badge:'#252d27', zero:'#eaf0eb', brassText:'#bccec0',
     coolPlate:'#2b3a3c',
-    locked:'#99ada1', atmosphereShade:'#101611', atmosphereLight:'#9aa69f'
+    locked:'#99ada1'
   })
 });
 

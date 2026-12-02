@@ -177,7 +177,7 @@ function paintBoard(canvas, blueprint, engine, options) {
   const {context,width,height}=surface;
   const {camera,scene} = fitStudio(blueprint,{width,height,islands:{}});
   renderField(context,{blueprint,engine,width,height,camera,sceneRect:scene,cameraFitted:true,
-    atmosphereEnabled:false,transparentPaper:true,showComparison:false,english:isEnglish(),...options},options.now);
+    transparentPaper:true,showComparison:false,english:isEnglish(),...options},options.now);
   return camera;
 }
 

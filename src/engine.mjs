@@ -416,6 +416,17 @@ export class Engine {
     return { tile: node.tile, queues: node.queues.map(q => q.values()), sourceQueue: node.sourceQueue.values(), pending };
   }
 
+  /** Provenance identities of accepted packets still waiting at a physical inlet. */
+  ingressCauses(x, y) {
+    const node = this._byKey.get(key(x, y));
+    if (!node || !this.provenance) return [];
+    const causes = [];
+    for (const queue of node.queues) {
+      for (let i = queue.head; i < queue.data.length; i++) causes.push(queue.data[i].cause);
+    }
+    return causes;
+  }
+
   snapshot() {
     return { tick: this.tick, outputs: this.outputs, flights: this.flights, faults: this.faults, active: this._active.size, waiting: this._queued, pending: this._scheduled, transitions: this._transitions, emissions: this._emissions, halted: this.halted, idle: this.idle() };
   }

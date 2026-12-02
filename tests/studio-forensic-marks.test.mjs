@@ -12,7 +12,7 @@ import { CanvasRecorder } from '../tools/canvas-recorder.mjs';
 const width = 1120, height = 700, camera = { x:60,y:62,scale:23 };
 const render = state => {
   const canvas = new CanvasRecorder(width,height);
-  renderField(canvas,{width,height,camera,english:true,atmosphereEnabled:false,...state});
+  renderField(canvas,{width,height,camera,english:true,...state});
   return canvas.toSVG();
 };
 const chronology = state => {

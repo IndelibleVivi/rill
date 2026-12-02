@@ -25,9 +25,7 @@
       <div class="header-utilities" data-audit-occluder="utilities">
         <a id="language-link" class="language-link" href="en.html" hreflang="en" title="Play in English" aria-label="Play in English">EN</a>
         <button id="tab-specimens" class="archive-button" title="实验标本、蓝图与存档" aria-label="档案工具">档案</button>
-        <button id="atmosphere-toggle" class="icon-button" title="静谧氛围层 · 点击关闭" aria-label="静谧氛围层" aria-pressed="true">◌</button>
         <button id="theme-toggle" class="icon-button" title="切换深夜观测室" aria-label="切换深夜观测室" aria-pressed="false">◐</button>
-        <button id="sound-toggle" class="icon-button" title="器物声与空气声景 · 点击静音" aria-label="静音" aria-pressed="false">♩</button>
         <button id="guide" class="icon-button" title="工作室手册" aria-label="工作室手册">?</button>
       </div>
     </header>
@@ -65,6 +63,10 @@
               <output id="contract-note" class="quiet-note" role="status"></output>
               <output id="probe-result" class="quiet-note" role="status"></output>
             </fieldset>
+            <details id="instrument-settings" class="instrument-settings" hidden>
+              <summary>声部映射</summary><div class="instrument-bindings"></div>
+              <label>音高<select id="pitch-mode"><option value="channel">按声部</option><option value="value">按值模五</option></select></label>
+            </details>
             <div class="primary-loop"><span id="stage-caption">连一条路，让珠滴抵达。</span><div class="stage-footer"><span id="studio-progress">观察 · 来处 · 检修</span><button id="repair-toggle" class="text-button">进入检修</button></div></div>
             <details class="case-extras"><summary>档案与读数 <span aria-hidden="true">＋</span></summary><div class="case-extras-body"><section id="evidence-panel" class="evidence-panel" hidden></section><section class="readings-section"><header><h2>出口读数</h2><span class="muted mono" id="output-count">0</span></header><div id="output-readings" class="output-readings"><span class="muted">尚无信号到达</span></div></section></div></details>
           </aside>
@@ -78,7 +80,7 @@
             <div class="toolbelt" id="toolbelt" role="group" aria-label="建造工具与材料" data-audit-occluder="materials"></div>
           </div>
           <div id="transport" class="transport" data-audit-occluder="transport" aria-label="运行与检验">
-            <div class="transport-view"><div class="field-toggles" role="group" aria-label="画布视图" data-audit-occluder="view-tools"><button id="phase-view" hidden aria-pressed="false">相位印迹</button><button id="phase-palimpsest" hidden aria-pressed="false">余相</button><button id="heat" aria-pressed="false">热力</button><button id="labels" aria-pressed="true" class="active">标记</button><button id="focus-cell" title="放大选中的元件">局部</button><button id="fit" title="适配所有元件 · F">全景</button><button id="view-probe" aria-pressed="false">探针</button></div><div class="zoom-controls" data-audit-occluder="zoom"><button id="zoom-out" aria-label="缩小">−</button><span id="zoom-label">100%</span><button id="zoom-in" aria-label="放大">＋</button></div></div>
+            <div class="transport-view"><div class="field-toggles" role="group" aria-label="画布视图" data-audit-occluder="view-tools"><button id="phase-view" aria-pressed="false" title="相位投影与计算声景">相位与声景</button><button id="heat" aria-pressed="false">热力</button><button id="labels" aria-pressed="true" class="active">标记</button><button id="focus-cell" title="放大选中的元件">局部</button><button id="fit" title="适配所有元件 · F">全景</button><button id="view-probe" aria-pressed="false">探针</button></div><div class="zoom-controls" data-audit-occluder="zoom"><button id="zoom-out" aria-label="缩小">−</button><span id="zoom-label">100%</span><button id="zoom-in" aria-label="放大">＋</button></div></div>
             <div class="transport-main">
               <button id="play" class="play-button">运行</button><button id="primary-action" class="primary-action">检验本关</button>
               <button id="reset" class="transport-button" title="复位" aria-label="复位">↺</button><button id="back-step" class="transport-button" title="回溯一拍 · ," aria-label="回溯一拍">│◃</button><button id="step" class="transport-button" title="单步 · ." aria-label="单步">⏭︎</button>
