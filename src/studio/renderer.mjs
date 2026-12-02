@@ -12,6 +12,16 @@ const SANS = '"Avenir Next", "Segoe UI", "PingFang SC", sans-serif';
 const key = (x, y) => `${x},${y}`;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const circular = new Set(['source', 'sink', 'delay', 'stamp']);
+const pairedInputs = new Set(['fuse','hold','gate','clash']);
+
+export function binaryIngress(cell,queues) {
+  if (!pairedInputs.has(cell?.type)) return [];
+  const dir=cell.dir??0;
+  return ['main','side'].map((role,i)=>{
+    const side=(dir+2+i)&3;
+    return {role,side,count:queues?.[side]?.length??0};
+  });
+}
 
 function line(ctx, points) {
   ctx.beginPath();
@@ -546,6 +556,29 @@ function drawSelection(ctx, m, p) {
   }
 }
 
+function drawIngressHints(ctx,m,p,map) {
+  if (m.drawing) return;
+  const tile=[m.hovered,m.selected].map(site=>site&&map.get(key(site.x,site.y)))
+    .find(cell=>pairedInputs.has(cell?.type));
+  if (!tile) return;
+  const queues=m.engine.inspect(tile.x,tile.y)?.queues,s=m.camera.scale,q=point(m,tile.x,tile.y);
+  ctx.save();ctx.strokeStyle=p.ink;ctx.lineWidth=1.25;ctx.lineCap='round';
+  for (const {role,side,count} of binaryIngress(tile,queues)) {
+    const [dx,dy]=DIRS[side],edge=Math.max(7,s*.51),tip=Math.max(4,s*.35),wing=Math.max(1.8,s*.072);
+    const head=[q.x+dx*tip,q.y+dy*tip],end=[q.x+dx*edge,q.y+dy*edge];
+    ctx.globalAlpha=role==='main'?.92:.65;
+    line(ctx,[[end[0]-dy*wing,end[1]+dx*wing],head,[end[0]+dy*wing,end[1]-dx*wing]]);
+    if (role==='main') {
+      ctx.fillStyle=p.ink;ctx.lineTo(end[0]-dy*wing,end[1]+dx*wing);ctx.fill();
+    }
+    ctx.font=`${clamp(s*.28,8,11)}px ${MONO}`;
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=p.ink;
+    const digit=Math.max(13,s*.67),tangent=Math.max(3,s*.12);
+    ctx.fillText(String(count),q.x+dx*digit-dy*tangent,q.y+dy*digit+dx*tangent);
+  }
+  ctx.restore();
+}
+
 function drawSourceReadiness(ctx,m,p,now,labels){
   if(m.mode!=='campaign'||m.engine.tick!==0)return 0;
   let count=0;const s=m.camera.scale;
@@ -690,6 +723,7 @@ export function renderField(ctx, model, now = 0) {
   info.outputHits=m.drawing?[]:drawOutputs(ctx,m,p);drawSelection(ctx,m,p);drawTrialFault(ctx,m,p);
   info.pendingSourceCount=drawSourceReadiness(ctx,m,p,now,info.portLabels);
   drawForensicMarks(ctx,m,p);
+  drawIngressHints(ctx,m,p,map);
   info.animationActive=info.animationActive||!m.reducedMotion&&(info.firstDropGuide||evidencePulse||ripple||info.waitingCount>0||info.pendingSourceCount>0||m.running&&m.engine.flights.length>0);
   ctx.restore();
   drawPhaseInstrument(ctx,m,p);

@@ -1,0 +1,511 @@
+{
+  "format": "rill-experiment/1",
+  "blueprint": {
+    "format": "rill/1",
+    "width": 18,
+    "height": 12,
+    "cells": [
+      {
+        "x": 5,
+        "y": 2,
+        "type": "source",
+        "dir": 1,
+        "label": "choice"
+      },
+      {
+        "x": 5,
+        "y": 3,
+        "type": "track",
+        "dir": 1
+      },
+      {
+        "x": 5,
+        "y": 4,
+        "type": "track",
+        "dir": 1
+      },
+      {
+        "x": 2,
+        "y": 5,
+        "type": "source",
+        "dir": 0,
+        "label": "data"
+      },
+      {
+        "x": 3,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 4,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 5,
+        "y": 5,
+        "type": "gate",
+        "dir": 0
+      },
+      {
+        "x": 6,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 7,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 8,
+        "y": 5,
+        "type": "delay",
+        "dir": 0,
+        "p": 8
+      },
+      {
+        "x": 9,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 10,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 11,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 12,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 13,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 14,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 15,
+        "y": 5,
+        "type": "sink",
+        "dir": 0,
+        "label": "out"
+      },
+      {
+        "x": 5,
+        "y": 6,
+        "type": "track",
+        "dir": 1
+      },
+      {
+        "x": 12,
+        "y": 6,
+        "type": "track",
+        "dir": 3
+      },
+      {
+        "x": 5,
+        "y": 7,
+        "type": "track",
+        "dir": 1
+      },
+      {
+        "x": 12,
+        "y": 7,
+        "type": "track",
+        "dir": 3
+      },
+      {
+        "x": 5,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 6,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 7,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 8,
+        "y": 8,
+        "type": "delay",
+        "dir": 0,
+        "p": 4
+      },
+      {
+        "x": 9,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 10,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 11,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 12,
+        "y": 8,
+        "type": "track",
+        "dir": 3
+      }
+    ],
+    "seeds": [],
+    "meta": {
+      "id": "06-twin-sevens",
+      "title": "同值之证",
+      "annotations": [],
+      "components": [
+        {
+          "name": "data",
+          "x": 2,
+          "y": 5,
+          "type": "source"
+        },
+        {
+          "name": "choice",
+          "x": 5,
+          "y": 2,
+          "type": "source"
+        },
+        {
+          "name": "fork",
+          "x": 5,
+          "y": 5,
+          "type": "gate"
+        },
+        {
+          "name": "upper",
+          "x": 8,
+          "y": 5,
+          "type": "delay"
+        },
+        {
+          "name": "lower",
+          "x": 8,
+          "y": 8,
+          "type": "delay"
+        },
+        {
+          "name": "merge",
+          "x": 12,
+          "y": 5,
+          "type": "track"
+        },
+        {
+          "name": "out",
+          "x": 15,
+          "y": 5,
+          "type": "sink"
+        }
+      ],
+      "edition": "fault reconstruction"
+    }
+  },
+  "reference": {
+    "format": "rill/1",
+    "width": 18,
+    "height": 12,
+    "cells": [
+      {
+        "x": 5,
+        "y": 2,
+        "type": "source",
+        "dir": 1,
+        "label": "choice"
+      },
+      {
+        "x": 5,
+        "y": 3,
+        "type": "track",
+        "dir": 1
+      },
+      {
+        "x": 5,
+        "y": 4,
+        "type": "track",
+        "dir": 1
+      },
+      {
+        "x": 2,
+        "y": 5,
+        "type": "source",
+        "dir": 0,
+        "label": "data"
+      },
+      {
+        "x": 3,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 4,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 5,
+        "y": 5,
+        "type": "gate",
+        "dir": 0
+      },
+      {
+        "x": 6,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 7,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 8,
+        "y": 5,
+        "type": "delay",
+        "dir": 0,
+        "p": 9
+      },
+      {
+        "x": 9,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 10,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 11,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 12,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 13,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 14,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 15,
+        "y": 5,
+        "type": "sink",
+        "dir": 0,
+        "label": "out"
+      },
+      {
+        "x": 5,
+        "y": 6,
+        "type": "track",
+        "dir": 1
+      },
+      {
+        "x": 12,
+        "y": 6,
+        "type": "track",
+        "dir": 3
+      },
+      {
+        "x": 5,
+        "y": 7,
+        "type": "track",
+        "dir": 1
+      },
+      {
+        "x": 12,
+        "y": 7,
+        "type": "track",
+        "dir": 3
+      },
+      {
+        "x": 5,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 6,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 7,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 8,
+        "y": 8,
+        "type": "delay",
+        "dir": 0,
+        "p": 3
+      },
+      {
+        "x": 9,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 10,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 11,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 12,
+        "y": 8,
+        "type": "track",
+        "dir": 3
+      }
+    ],
+    "seeds": [],
+    "meta": {
+      "id": "06-twin-sevens",
+      "title": "同值之证",
+      "annotations": [],
+      "components": [
+        {
+          "name": "data",
+          "x": 2,
+          "y": 5,
+          "type": "source"
+        },
+        {
+          "name": "choice",
+          "x": 5,
+          "y": 2,
+          "type": "source"
+        },
+        {
+          "name": "fork",
+          "x": 5,
+          "y": 5,
+          "type": "gate"
+        },
+        {
+          "name": "upper",
+          "x": 8,
+          "y": 5,
+          "type": "delay"
+        },
+        {
+          "name": "lower",
+          "x": 8,
+          "y": 8,
+          "type": "delay"
+        },
+        {
+          "name": "merge",
+          "x": 12,
+          "y": 5,
+          "type": "track"
+        },
+        {
+          "name": "out",
+          "x": 15,
+          "y": 5,
+          "type": "sink"
+        }
+      ],
+      "edition": "reference"
+    }
+  },
+  "inputs": [
+    {
+      "port": "data",
+      "value": 7,
+      "at": 0
+    },
+    {
+      "port": "choice",
+      "value": 1,
+      "at": 0
+    },
+    {
+      "port": "data",
+      "value": 7,
+      "at": 1
+    },
+    {
+      "port": "choice",
+      "value": 0,
+      "at": 1
+    }
+  ],
+  "comparison": {
+    "matchValue": true,
+    "matchTick": false,
+    "matchLineage": true,
+    "ports": [
+      "out"
+    ]
+  },
+  "title": "同值之证 · The Weight of Lineage",
+  "note": "两条记录同在 T22、T23 抵达，容量均为 7。开启来源可追踪哪一帧先到。 Both outlets record 7 at T22 and T23. Trace the origins to see which frame arrived first.",
+  "cursor": 23,
+  "horizon": 64
+}

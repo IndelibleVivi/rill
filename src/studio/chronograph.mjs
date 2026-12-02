@@ -4,10 +4,11 @@ import { selectedArbitration } from './evidence.mjs';
 
 /** The visible time window follows evidence, never the engine's execution budget. */
 export function timeDomain(inputs=[], outputsA=[], outputsB=[]) {
-  const latest=Math.max(0,...inputs.map(e=>e.at??e.tick??0),...outputsA.map(e=>e.tick??0),...outputsB.map(e=>e.tick??0));
+  let latest=0;
+  for(const stream of [inputs,outputsA,outputsB])for(const event of stream)latest=Math.max(latest,event.at??event.tick??0);
   const padded=Math.max(16,latest*1.08);
   const step=padded<=64?8:10**Math.floor(Math.log10(padded/8));
-  return {start:0,end:Math.ceil(padded/step)*step};
+  return {start:0,end:Math.min(100000,Math.ceil(padded/step)*step)};
 }
 export function tickStep(span){const rough=span/8,p=10**Math.floor(Math.log10(Math.max(.1,rough)));return Math.max(1,[1,2,5,10].find(n=>n*p>=rough)*p);}
 export function tickToX(tick,view,width){return 65+(tick-view.start)/(view.end-view.start)*Math.max(1,width-83);}
@@ -129,7 +130,7 @@ export function renderChronograph(ctx,{width,height,state,view,theme='paper'}){
 }
 
 export function createChronograph({canvas,getState,onSeek,onInputChange,onTrace,onDirty}){
-  const ctx=canvas.getContext('2d');let view={start:0,end:16},automatic=true,hits=[],rows=[],drag=null,navigator=null;
+  const ctx=canvas.getContext('2d');let view={start:0,end:16},automatic=true,hits=[],rows=[],drag=null,navigator=null,traceRows=-1;
   function bounds(){
     const s=getState(),a=s.recordThrough?s.recordA:s.engine?.outputs;
     const b=s.showComparison===false?[]:s.recordThrough?s.recordB:s.referenceEngine?.outputs;
@@ -142,7 +143,13 @@ export function createChronograph({canvas,getState,onSeek,onInputChange,onTrace,
   const fit=()=>{view=bounds();automatic=true;changed();};
   const zoom=(factor,anchor=.5)=>{const span=view.end-view.start,at=view.start+span*anchor,next=span*factor;setWindow(at-next*anchor,at+next*(1-anchor));};
   const pan=fraction=>setWindow(view.start+(view.end-view.start)*fraction,view.end+(view.end-view.start)*fraction);
-  function draw(){const state=getState();if(!state.engine)return;if(automatic&&!drag)view=bounds();const r=canvas.getBoundingClientRect();
+  function draw(){const state=getState();if(!state.engine)return;if(automatic&&!drag)view=bounds();
+    const laneCount=forensicLanes(state).length;
+    if(laneCount!==traceRows){
+      traceRows=laneCount;
+      canvas.ownerDocument.documentElement.style.setProperty('--trace-space',`${traceRows*13}px`);
+    }
+    const r=canvas.getBoundingClientRect();
     ({hits,rows}=r.width&&r.height?renderChronograph(ctx,{width:r.width,height:r.height,state,view,theme:state.theme}):{hits:[],rows:[]});
     if(navigator){const max=Math.max(view.end,state.experimentHorizon||0,bounds().end);for(const el of[navigator.start,navigator.end]){el.max=max;el.min=0;}navigator.start.value=view.start;navigator.end.value=view.end;navigator.label.textContent=`T ${Math.round(view.start)}–${Math.round(view.end)}`;}
     return hits;

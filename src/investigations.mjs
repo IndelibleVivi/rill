@@ -51,6 +51,44 @@ function values(r,e,expected,name){const actual=streams(e);for(const port of Obj
 function drained(r,e,name){const s=e.snapshot();check(r,name,s.waiting===0&&s.pending===0,{waiting:s.waiting,pending:s.pending});}
 function orderedInputs(events,port){return events.map((e,i)=>({...e,i})).filter(e=>e.port===port).sort((a,b)=>a.at-b.at||a.i-b.i);}
 
+function verifyTwinSevens(r, bp) {
+  const frames = (data, choices, gap, skew = 0) => data.flatMap((charge, i) =>
+    [input('data', charge, i * gap - Math.min(0, skew)), input('choice', choices[i], i * gap + Math.max(0, skew))]);
+  const scenarios = [
+    ['no input', []], ['data alone', [input('data', 7)]], ['choice alone', [input('choice', 0)]],
+    ['single upper zero', frames([0], [0], 0)], ['single lower safe integer', frames([Number.MAX_SAFE_INTEGER], [3], 0)],
+    ['equal close sevens take opposite paths', frames([7, 7], [1, 0], 1)],
+    ['equal close sevens with opposite choices', frames([7, 7], [0, 1], 1)],
+    ['equal simultaneous pairs queue at both inlets', frames([7, 7], [1, 0], 0)],
+    ['equal widely spaced sevens', frames([7, 7], [1, 0], 8)],
+    ['data waits for choices', frames([0, 17, 0, 7], [1, 0, 2, 0], 1, 9)],
+    ['choices wait for data', frames([7, Number.MAX_SAFE_INTEGER, 1, 7], [0, 2, 0, 2], 1, -9)],
+    ['dense burst with repeated values', frames(Array.from({length: 32}, (_, i) => i % 3 ? 7 : 0), Array.from({length: 32}, (_, i) => i % 2), 0)],
+    ['schedule order differs from physical input order', [input('data', 9, 2), input('choice', 1, 2), input('data', 7), input('choice', 0)]],
+  ];
+  // Origins are assigned per inlet when scheduled. The independent oracle then pairs each inlet FIFO.
+  for (const [name, events] of scenarios) {
+    const budget = 320, engine = simulateInvestigation(bp, events, budget, {provenance: true, journalLimit: 8});
+    const data = orderedInputs(events, 'data'), choices = orderedInputs(events, 'choice');
+    const ordinals = new Map(), origins = events.map(({port}) => {
+      const ordinal = ordinals.get(port) ?? 0;
+      ordinals.set(port, ordinal + 1);
+      return `${port}#${ordinal}`;
+    });
+    const size = Math.min(data.length, choices.length);
+    const expected = data.slice(0, size).map(({value, i}, ordinal) =>
+      ({port: 'out', value, origins: [origins[choices[ordinal].i], origins[i]].sort()}));
+    const actual = engine.outputs.map(({port, value}, index) => {
+      const lineage = engine.outputLineage(index);
+      return {port, value, origins: lineage.complete ? lineage.roots.map(root => root.origin).sort() : null};
+    });
+    record(r, engine, name, budget);
+    check(r, name + ': unchanged charges and FIFO origin pairs', equal(actual, expected), {expected, actual});
+    const state = engine.snapshot();
+    check(r, name + ': only unmatched input remains', state.waiting === Math.abs(data.length - choices.length) && state.pending === 0);
+  }
+}
+
 /** The oracle is specified independently of the authored reference grid. */
 export function runInvestigation(id,bp) {
   const c=getInvestigation(id);let m;
@@ -100,6 +138,8 @@ export function runInvestigation(id,bp) {
       const a=new Set(e.outputs.filter(o=>o.port==='pulse0').map(o=>o.tick)),together=e.outputs.filter(o=>o.port==='pulse1'&&a.has(o.tick)).map(o=>o.tick),expected=[];for(let tick=5;tick<budget;tick+=323)expected.push(tick);
       check(r,'joint phase returns at T5+323k',equal(together,expected),{actual:together});
       r.longRun={ticks:budget,maxLiveDroplets:maxLive,maxHistoryEvents:maxHistory,outputEvents:e.outputs.length,recording:'history bounded; output archive intentionally retains observed outputs for this finite experiment'};
+    } else if(id==='06-twin-sevens') {
+      verifyTwinSevens(r,bp);
     }
   }catch(error){check(r,'acceptance execution',false,{message:error.message});}
   r.ok=r.passed===r.total&&r.failures.length===0;return r;
@@ -119,6 +159,12 @@ export function investigationCandidates(id) {
       add(events,c.budget,{frames:n,gap,bits});
     }
   } else if(id==='05-returns')for(let budget=6;budget<=80;budget++)add([],budget,{horizon:budget});
+  else if(id==='06-twin-sevens') {
+    for (const frames of [1, 2]) for (const gap of frames === 1 ? [0] : c.searchDomain.gaps) for (let bits = 0; bits < 2 ** frames; bits++) {
+      const events = Array.from({length: frames}, (_, i) => [input('data', 7, i * gap), input('choice', (bits >> i) & 1, i * gap)]).flat();
+      add(events, c.budget, {frames, gap, bits});
+    }
+  }
   return items;
 }
 

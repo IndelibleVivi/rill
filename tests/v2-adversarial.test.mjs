@@ -265,13 +265,17 @@ test('experiment transport carries conditions, rejects cached answers, and regen
 // This observation projection deliberately does not call either v2 comparator.
 function observed(engine, rule) {
   const ports = rule.ports ?? [...new Set(engine.outputs.map(o => o.port).filter(port => !port.startsWith('_')))];
-  return ports.map(port => [port, engine.outputs.filter(o => o.port === port).map(o => rule.timing === 'exact' ? [o.value, o.tick] : o.value)]);
+  return ports.map(port => [port, engine.outputs.flatMap((o, i) => o.port !== port ? [] : [{
+    value: o.value,
+    ...(rule.timing === 'exact' || rule.matchTick ? {tick: o.tick} : {}),
+    ...(rule.matchLineage ? {origins: engine.outputLineage(i).roots.map(r => r.origin).sort()} : {}),
+  }])]);
 }
 
 for (const c of CASES) {
   test(`${c.id}: a real ordinary execution conceals a real witness divergence`, async () => {
     const faulty = await read(c.file), reference = await read(c.referenceFile);
-    for (const [inputs, budget, expectEqual] of [[c.ordinary, c.ordinaryBudget, true], [c.witness, c.witnessBudget, false]]) {
+    for (const [inputs, budget, expectEqual, rule] of [[c.ordinary, c.ordinaryBudget, true, c.initialComparison ?? c.comparison], [c.witness, c.witnessBudget, false, c.comparison]]) {
       const oldBad = schedule(new OriginalEngine(faulty), inputs).run(budget);
       const oldGood = schedule(new OriginalEngine(reference), inputs).run(budget);
       const currentBad = schedule(new Engine(faulty, { provenance: true }), inputs).run(budget);
@@ -280,7 +284,8 @@ for (const c of CASES) {
       assert.deepEqual(oldGood.faults, []);
       assert.deepEqual(publicExecution(currentBad), publicExecution(oldBad));
       assert.deepEqual(publicExecution(currentGood), publicExecution(oldGood));
-      assert.equal(JSON.stringify(observed(oldBad, c.comparison)) === JSON.stringify(observed(oldGood, c.comparison)), expectEqual);
+      const [a, b] = rule.matchLineage ? [currentBad, currentGood] : [oldBad, oldGood];
+      assert.equal(JSON.stringify(observed(a, rule)) === JSON.stringify(observed(b, rule)), expectEqual);
     }
   });
 
@@ -314,7 +319,7 @@ for (const c of CASES) {
   test(`${c.id}: the advertised bounded witness is first in the declared search order`, async () => {
     const faulty = await read(c.file), reference = await read(c.referenceFile);
     const found = findWitness(c.id, faulty, reference), candidates = investigationCandidates(c.id);
-    const sizes = { '01-permission': 18, '02-crossing': 14, '03-overtake': 102, '04-mux': 102, '05-returns': 75 };
+    const sizes = { '01-permission': 18, '02-crossing': 14, '03-overtake': 102, '04-mux': 102, '05-returns': 75, '06-twin-sevens': 22 };
     assert.equal(candidates.length, sizes[c.id]);
     assert.equal(found.found, true);
     assert.equal(found.minimality.global, false);
@@ -323,8 +328,9 @@ for (const c of CASES) {
     assert.equal(found.budget, candidates[found.checked - 1].budget);
     for (let i = 0; i < found.checked; i++) {
       const candidate = candidates[i];
-      const a = schedule(new OriginalEngine(faulty), candidate.inputs).run(candidate.budget);
-      const b = schedule(new OriginalEngine(reference), candidate.inputs).run(candidate.budget);
+      const engine = bp => c.comparison.matchLineage ? new Engine(bp, {provenance: true}) : new OriginalEngine(bp);
+      const a = schedule(engine(faulty), candidate.inputs).run(candidate.budget);
+      const b = schedule(engine(reference), candidate.inputs).run(candidate.budget);
       const same = JSON.stringify(observed(a, c.comparison)) === JSON.stringify(observed(b, c.comparison));
       assert.equal(same, i < found.checked - 1, `${c.id} candidate ${i}`);
     }
@@ -332,7 +338,7 @@ for (const c of CASES) {
 }
 
 test('legitimate nonreference repairs are accepted when both path delays increase together', async () => {
-  for (const id of ['03-overtake', '04-mux']) {
+  for (const id of ['03-overtake', '04-mux', '06-twin-sevens']) {
     const c = CASES.find(c => c.id === id), reference = await read(c.referenceFile);
     for (const p of c.editable) reference.cells.find(cell => cell.x === p.x && cell.y === p.y).p += 2;
     const verdict = runInvestigation(id, reference);

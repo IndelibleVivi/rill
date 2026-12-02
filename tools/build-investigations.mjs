@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Compile five material investigations. No runtime graph connections survive. */
+/** Compile material investigations. No runtime graph connections survive. */
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Board } from './build-blueprints.mjs';
@@ -129,9 +129,46 @@ function returns() {
   }};
 }
 
+function twinSevens() {
+  const id = '06-twin-sevens', title = '同值之证';
+  const b = new Board(id, title, 18, 12);
+  b.src('data', 2, 5); b.src('choice', 5, 2, 1); b.node('fork', 'gate', 5, 5);
+  b.node('upper', 'delay', 8, 5, 1); b.node('lower', 'delay', 8, 8, 1);
+  b.node('merge', 'track', 12, 5); b.out('out', 15, 5);
+  b.wire('data', 'F', 'fork').wire('choice', 'F', 'fork', 'L');
+  b.wire('fork', 'F', 'upper').wire('fork', 'R', 'lower');
+  b.wire('upper', 'F', 'merge').wire('lower', 'F', 'merge', 'R').wire('merge', 'F', 'out');
+  const good = b.build();
+  const latency = [0, 1].map(choice => {
+    const e = simulate(good, [input('data', 7), input('choice', choice)], 64);
+    if (e.faults.length || e.outputs.length !== 1) throw Error('Twin Sevens construction fault');
+    return e.outputs[0].tick;
+  });
+  const balanced = Math.max(...latency) + 2;
+  const upper = 1 + balanced - latency[0], lower = 1 + balanced - latency[1];
+  patch(good, 8, 5, { p: upper }); patch(good, 8, 8, { p: lower });
+  const bad = clone(good);
+  patch(bad, 8, 5, { p: upper - 1 }); patch(bad, 8, 8, { p: lower + 1 });
+  const framePair = gap => [input('data', 7), input('choice', 1), input('data', 7, gap), input('choice', 0, gap)];
+  return { good, bad, info: {
+    id, title, subtitle: 'THE WEIGHT OF LINEAGE',
+    brief: '两份记录都写着 7、7，甚至抵达拍也相同。沿着每次抵达回看，确认是哪一次注入走到了出口。',
+    discovery: '在对照规则中开启来源，再点击首次分歧，分别追踪两边的第一滴。保持两滴的容量都为 7。',
+    repairGoal: '出口按 data 的注入顺序保留每一滴及配对的 choice 来源。只调整两个储时室，使疏密不同的输入都保持次序。',
+    allowed: ['delay'], editable: [{x: 8, y: 5}, {x: 8, y: 8}], focus: {x: 9, y: 6},
+    ordinary: framePair(1), witness: framePair(1), budget: 64, ordinaryBudget: 64, witnessBudget: 64,
+    initialComparison: {matchValue: true, matchTick: false, matchLineage: false, ports: ['out']},
+    comparison: {matchValue: true, matchTick: false, matchLineage: true, ports: ['out']}, timingFault: true,
+    hypotheses: [{id: 'lineage', text: '短路上的第二滴先进入合流轨。'}, {id: 'charge', text: '其中一滴的容量被改写。'}, {id: 'loss', text: '第一滴消失，第二滴被复制。'}], answer: 'lineage',
+    hint: '分别只送一帧，测量 choice 为 0 和 1 时的出口拍。匹配总路程所需的拍数。',
+    explanation: '两条支路各自保留容量，但后来出发的 7 提早到达合流轨。它带着第二次 data 和第二次 choice 的来源。两边的出口记录逐项相同；追踪来源才会显出交换。共同增加两边的传播延时仍能保序。',
+    searchDomain: {family: 'one or two 7-charge frames, choices in {0,1}', gaps: [0, 1, 2, 4, 8], order: 'frame count, gap, choice bit pattern'}
+  } };
+}
+
 export async function buildInvestigations() {
   await mkdir(root+'investigations',{recursive:true});
-  const built=[permission(),crossing(),overtake(),await mux(),returns()], catalog=[],contracts={};
+  const built=[permission(),crossing(),overtake(),await mux(),returns(),twinSevens()], catalog=[],contracts={};
   for(const {good,bad,info} of built){
     const file=`investigations/${info.id}.faulty.json`,referenceFile=`investigations/${info.id}.reference.json`;
     good.meta={...good.meta,id:info.id,title:info.title,edition:'reference'};bad.meta={...bad.meta,id:info.id,title:info.title,edition:'fault reconstruction'};

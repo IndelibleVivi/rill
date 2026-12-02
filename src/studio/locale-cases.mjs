@@ -44,5 +44,14 @@ export const CASE_TEXT = {
     hypotheses: [{ id: 'period', text: 'The onset is the same, but the return periods differ.' }, { id: 'input', text: 'The second arrival needs another input.' }, { id: 'growth', text: 'Each lap doubles the charge.' }],
     hint: 'The first arrival traverses only the open path. The second traverses the full feedback loop. Measure the interval between adjacent pulse0 events.',
     explanation: 'The first drops reach both outlets at T5. Only the later arrivals reveal the loop periods. After repair, the loops repeat every 17 and 19 ticks and return to their shared phase every 323 ticks. The phase view plots the recorded outlet events.'
+  },
+  '06-twin-sevens': {
+    title: 'The Weight of Lineage', subtitle: 'TWIN SEVENS',
+    brief: 'Both records show 7, 7 at the same ticks. Trace each arrival to find out which injection made it to the outlet.',
+    discovery: 'Enable Lineage in the comparison rules. Open First divergence and trace the first drop on each side. Keep both data charges at 7.',
+    repairGoal: 'At out, keep every data drop and its paired choice in injection order. Adjust the two Delay cells so both close and widely spaced inputs stay in order.',
+    hypotheses: [{id: 'lineage', text: 'The second drop reaches the merge first by the shorter route.'}, {id: 'charge', text: 'One drop changes charge.'}, {id: 'loss', text: 'The first drop disappears and the second is copied.'}],
+    hint: 'Send one frame at a time and measure the outlet tick for choice 0 and for choice 1. Make the total transit times match.',
+    explanation: 'Both routes preserve charge, but the later 7 gets to the merge first. It carries the second data and the second choice. The outlet records match event for event. Tracing their origins reveals the swap. Adding the same delay to both repaired routes still preserves order.',
   }
 };

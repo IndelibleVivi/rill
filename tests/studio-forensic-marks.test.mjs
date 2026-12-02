@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Engine } from '../src/engine.mjs';
+import { DIRS, Engine } from '../src/engine.mjs';
 import { observePair } from '../src/observation.mjs';
 import { forensicMarks } from '../src/studio/evidence.mjs';
-import { renderField } from '../src/studio/renderer.mjs';
+import { binaryIngress, renderField } from '../src/studio/renderer.mjs';
+import { createPanels } from '../src/studio/panels.mjs';
 import { renderChronograph } from '../src/studio/chronograph.mjs';
 import { getPalette } from '../src/studio/themes.mjs';
 import { CanvasRecorder } from '../tools/canvas-recorder.mjs';
@@ -78,6 +79,46 @@ test('equal-value emissions mark precise roots and the physically proven reverse
 const cell = (x,y,type,dir=0,extra={}) => ({x,y,type,dir,...extra});
 const board = cells => ({format:'rill/1',width:6,height:6,cells,seeds:[]});
 
+function inspector(state) {
+  const previous=globalThis.document;
+  const elements=Object.fromEntries(['queues','ingress-reading','arbitration-reading'].map(id=>[id,{}]));
+  globalThis.document={documentElement:{lang:'en'},getElementById:id=>elements[id]};
+  try { createPanels(()=>state,{}).updateQueues(); }
+  finally { if(previous)globalThis.document=previous;else delete globalThis.document; }
+  return elements;
+}
+
+test('binary inlet geometry and accessible queue counts rotate together for all four materials', () => {
+  for (const type of ['fuse','hold','gate','clash']) {
+    for (let dir=0;dir<4;dir++) {
+      const tile=cell(2,2,type,dir), main=(dir+2)&3, side=(dir+3)&3;
+      const [dx,dy]=DIRS[main], source=cell(tile.x+dx,tile.y+dy,'source',(main+2)&3,{label:'main'});
+      const blueprint=board([tile,source]);
+      const engine=new Engine(blueprint).schedule('main',0,0).run(2);
+      assert.deepEqual(binaryIngress(tile,engine.inspect(tile.x,tile.y).queues),[
+        {role:'main',side:main,count:1},{role:'side',side,count:0},
+      ]);
+      const qx=camera.x+2.5*camera.scale,qy=camera.y+2.5*camera.scale;
+      for (const trigger of [{hovered:tile},{selected:tile}]) {
+        const frame=render({blueprint,engine,...trigger});
+        for (const [direction,count] of [[main,1],[side,0]]) {
+          const [x,y]=DIRS[direction];
+          const px=+(qx+x*camera.scale*.67-y*3).toFixed(4),py=+(qy+y*camera.scale*.67+x*3).toFixed(4);
+          assert.match(frame,new RegExp(`<text x="${px}" y="${py}" [^>]+>${count}</text>`));
+          const edge=camera.scale*.51,tip=camera.scale*.35,pair=(a,b)=>`${+a.toFixed(4)} ${+b.toFixed(4)}`;
+          const path=`M${pair(qx+x*edge-y*1.8,qy+y*edge+x*1.8)} L${pair(qx+x*tip,qy+y*tip)} L${pair(qx+x*edge+y*1.8,qy+y*edge-x*1.8)}`;
+          assert.ok(frame.includes(`d="${path}"`));
+        }
+      }
+      const reading=inspector({blueprint,engine,selected:tile})['ingress-reading'];
+      assert.equal(reading.hidden,false);
+      const compass=['East','South','West','North'];
+      assert.ok(reading.innerHTML.includes(`data-ingress="main" data-side="${main}"><dt>Main inlet · ${compass[main]}</dt><dd data-queue-count="1">1`));
+      assert.ok(reading.innerHTML.includes(`data-ingress="side" data-side="${side}"><dt>Side inlet · ${compass[side]}</dt><dd data-queue-count="0">0`));
+    }
+  }
+});
+
 test('silent branch marks the exact blocked site, its missing side, and the completed observation', () => {
   const blueprint = board([cell(0,2,'source',0,{label:'data'}),cell(1,2,'track'),cell(2,2,'sink',0,{label:'out'}),cell(1,1,'source',1,{label:'release'})]);
   const reference = board(blueprint.cells.map(c=>c.x===1&&c.y===2?{...c,type:'hold'}:c));
@@ -113,5 +154,13 @@ test('selected arbitration arrows follow the executed ingress geometry when rota
     assert.match(frame,/>1</);assert.match(frame,/>2</);
     const order=engine.arbitrations[0].arrivals.map(({x,y})=>`${x},${y}`).join(' → ');
     assert.ok(chronology(state).hits.some(h=>h.kind==='forensic'&&h.tick===1&&h.description.endsWith(order)));
+    const reading=inspector(state)['arbitration-reading'];
+    assert.equal(reading.hidden,false);
+    assert.match(reading.innerHTML,/data-arbitration-branch="a" data-tick="1"/);
+    const secondX=rotation?3:1,firstValue=rotation?4:5,secondValue=rotation?5:4;
+    assert.match(reading.innerHTML,/data-order="1" data-source-x="2" data-source-y="1"/);
+    assert.ok(reading.innerHTML.includes(`data-order="2" data-source-x="${secondX}" data-source-y="2"`));
+    assert.deepEqual(engine.outputs.map(output=>output.value),[firstValue,secondValue]);
+    assert.equal(inspector({...state,selected:{x:5,y:5}})['arbitration-reading'].hidden,true);
   }
 });

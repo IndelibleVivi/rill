@@ -621,6 +621,139 @@ export const CASES = [
       "sinks": 2,
       "cycles": 651
     }
+  },
+  {
+    "id": "06-twin-sevens",
+    "title": "同值之证",
+    "subtitle": "THE WEIGHT OF LINEAGE",
+    "brief": "两份记录都写着 7、7，甚至抵达拍也相同。沿着每次抵达回看，确认是哪一次注入走到了出口。",
+    "discovery": "在对照规则中开启来源，再点击首次分歧，分别追踪两边的第一滴。保持两滴的容量都为 7。",
+    "repairGoal": "出口按 data 的注入顺序保留每一滴及配对的 choice 来源。只调整两个储时室，使疏密不同的输入都保持次序。",
+    "allowed": [
+      "delay"
+    ],
+    "editable": [
+      {
+        "x": 8,
+        "y": 5
+      },
+      {
+        "x": 8,
+        "y": 8
+      }
+    ],
+    "focus": {
+      "x": 9,
+      "y": 6
+    },
+    "ordinary": [
+      {
+        "port": "data",
+        "value": 7,
+        "at": 0
+      },
+      {
+        "port": "choice",
+        "value": 1,
+        "at": 0
+      },
+      {
+        "port": "data",
+        "value": 7,
+        "at": 1
+      },
+      {
+        "port": "choice",
+        "value": 0,
+        "at": 1
+      }
+    ],
+    "witness": [
+      {
+        "port": "data",
+        "value": 7,
+        "at": 0
+      },
+      {
+        "port": "choice",
+        "value": 1,
+        "at": 0
+      },
+      {
+        "port": "data",
+        "value": 7,
+        "at": 1
+      },
+      {
+        "port": "choice",
+        "value": 0,
+        "at": 1
+      }
+    ],
+    "budget": 64,
+    "ordinaryBudget": 64,
+    "witnessBudget": 64,
+    "initialComparison": {
+      "matchValue": true,
+      "matchTick": false,
+      "matchLineage": false,
+      "ports": [
+        "out"
+      ]
+    },
+    "comparison": {
+      "matchValue": true,
+      "matchTick": false,
+      "matchLineage": true,
+      "ports": [
+        "out"
+      ]
+    },
+    "timingFault": true,
+    "hypotheses": [
+      {
+        "id": "lineage",
+        "text": "短路上的第二滴先进入合流轨。"
+      },
+      {
+        "id": "charge",
+        "text": "其中一滴的容量被改写。"
+      },
+      {
+        "id": "loss",
+        "text": "第一滴消失，第二滴被复制。"
+      }
+    ],
+    "answer": "lineage",
+    "hint": "分别只送一帧，测量 choice 为 0 和 1 时的出口拍。匹配总路程所需的拍数。",
+    "explanation": "两条支路各自保留容量，但后来出发的 7 提早到达合流轨。它带着第二次 data 和第二次 choice 的来源。两边的出口记录逐项相同；追踪来源才会显出交换。共同增加两边的传播延时仍能保序。",
+    "searchDomain": {
+      "family": "one or two 7-charge frames, choices in {0,1}",
+      "gaps": [
+        0,
+        1,
+        2,
+        4,
+        8
+      ],
+      "order": "frame count, gap, choice bit pattern"
+    },
+    "file": "investigations/06-twin-sevens.faulty.json",
+    "referenceFile": "investigations/06-twin-sevens.reference.json",
+    "width": 18,
+    "height": 12,
+    "referenceMetrics": {
+      "area": 29,
+      "occupied": 29,
+      "boundingArea": 98,
+      "width": 14,
+      "height": 7,
+      "components": 6,
+      "tracks": 23,
+      "sources": 2,
+      "sinks": 1,
+      "cycles": 23
+    }
   }
 ];
 export const CONTRACTS = {
@@ -3961,6 +4094,178 @@ export const CONTRACTS = {
       {
         "x": 17,
         "y": 7,
+        "type": "track",
+        "dir": 3
+      }
+    ]
+  },
+  "06-twin-sevens": {
+    "width": 18,
+    "height": 12,
+    "seeds": [],
+    "fixedCells": [
+      {
+        "x": 5,
+        "y": 2,
+        "type": "source",
+        "dir": 1,
+        "label": "choice"
+      },
+      {
+        "x": 5,
+        "y": 3,
+        "type": "track",
+        "dir": 1
+      },
+      {
+        "x": 5,
+        "y": 4,
+        "type": "track",
+        "dir": 1
+      },
+      {
+        "x": 2,
+        "y": 5,
+        "type": "source",
+        "dir": 0,
+        "label": "data"
+      },
+      {
+        "x": 3,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 4,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 5,
+        "y": 5,
+        "type": "gate",
+        "dir": 0
+      },
+      {
+        "x": 6,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 7,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 9,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 10,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 11,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 12,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 13,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 14,
+        "y": 5,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 15,
+        "y": 5,
+        "type": "sink",
+        "dir": 0,
+        "label": "out"
+      },
+      {
+        "x": 5,
+        "y": 6,
+        "type": "track",
+        "dir": 1
+      },
+      {
+        "x": 12,
+        "y": 6,
+        "type": "track",
+        "dir": 3
+      },
+      {
+        "x": 5,
+        "y": 7,
+        "type": "track",
+        "dir": 1
+      },
+      {
+        "x": 12,
+        "y": 7,
+        "type": "track",
+        "dir": 3
+      },
+      {
+        "x": 5,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 6,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 7,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 9,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 10,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 11,
+        "y": 8,
+        "type": "track",
+        "dir": 0
+      },
+      {
+        "x": 12,
+        "y": 8,
         "type": "track",
         "dir": 3
       }

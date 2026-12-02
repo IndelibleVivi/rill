@@ -179,7 +179,7 @@ await writeFile(resolve(DIST, 'RILL-Studio-source.zip'), archive);
 const webFiles = [
   'index.html', 'en.html', 'style.css', 'bundle.js', 'worker.js',
   'RILL-Studio.html', 'RILL-Studio-en.html', 'rill-source.zip',
-  'docs/examples/permission-before-after.experiment.json', 'LICENSE',
+  'docs/examples/permission-before-after.experiment.json', 'docs/examples/twin-sevens.experiment.json', 'LICENSE',
 ];
 const webEntries = await Promise.all(webFiles.map(async name => ({
   name,

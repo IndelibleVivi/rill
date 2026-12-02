@@ -81,7 +81,7 @@ const panels=createPanels(studioState,{loadEntry,allowed,getBlueprint,notify,tog
 });
 const chronograph=createChronograph({canvas:timeline,getState:studioState,onSeek:seekClock,onTrace:traceOutput,onDirty(){drawDirty=uiDirty=true;},onInputChange(index,at,commit){
   setRunning(false);if(!experimentInputs[index])return;experimentInputs[index].at=at;
-  if(commit){experimentHorizon=Math.min(100000,Math.max(experimentHorizon,at+32));resetEngine(true);inputsDirty=true;divergenceAnnounced=false;persist();renderInputs();renderExperimentSummary();notify(t(`输入已移到 T ${at} · 重演对照查看结果`,`Input moved to T ${at}. Replay to compare the result.`));}
+  if(commit){resetEngine(true);inputsDirty=true;divergenceAnnounced=false;persist();renderInputs();renderExperimentSummary();notify(t(`输入已移到 T ${at} · 重演对照查看结果`,`Input moved to T ${at}. Replay to compare the result.`));}
 }});
 
 const dialogs=createDialogs(()=>({...studioState(),experimentTitle:experimentTitle(),experimentNote}),{
@@ -186,7 +186,7 @@ function syncQuickInputs(){
 function primaryAction(){
   foley.unlock();claimControl(false);if(verifying)return;
   if((!repairMode||mode==='sketch')&&!syncQuickInputs())return;
-  if(mode==='investigation'){const stage=panels.renderStage();if(stage==='solved'){const i=CASES.indexOf(entry);if(i<CASES.length-1)loadEntry('investigation',CASES[i+1]);else showSpecimenExport();}else if(stage==='divergence')enterRepair();else if(repairMode)verifyCurrent();else runExperiment();}
+  if(mode==='investigation'){const stage=panels.renderStage();if(stage==='trace'){traceDivergence();return;}if(stage==='solved'){const i=CASES.indexOf(entry);if(i<CASES.length-1)loadEntry('investigation',CASES[i+1]);else showSpecimenExport();}else if(stage==='divergence')enterRepair();else if(repairMode)verifyCurrent();else runExperiment();}
   else if(mode==='campaign'||mode==='master'&&(modified||repairMode))verifyCurrent();
   else if(mode==='sketch'&&referenceBlueprint)runExperiment();
 }
@@ -229,6 +229,7 @@ function togglePlayback(){
   if(running){setRunning(false);return;}
   if((!repairMode||mode==='sketch')&&!syncQuickInputs())return;
   if(engine.faults.length){notify(t('请修复断路，或复位后重试。',"Repair the gap, or reset to try again."));return;}
+  if(engine.tick>=experimentHorizon){seekClock(0);}
   if(engine.tick>0&&engine.idle()&&(!referenceReplay||referenceReplay.engine.idle())&&!resetEngine(true))return;
   setRunning(true);
 }
@@ -325,7 +326,7 @@ function loadEntry(nextMode,nextEntry,{reference=false,fresh=false,updateLocatio
   if(mode==='sketch')blueprint={format:'rill/1',width:64,height:40,cells:[],seeds:[],meta:{id:'sketch',title:t('无题实验','Untitled Experiment')}};
   else blueprint=getBlueprint(mode==='campaign'?(reference?entry.solutionFile:entry.starterFile):mode==='investigation'?(reference?entry.referenceFile:entry.file):entry.file);
   if(!fresh&&!reference&&drafts[storageKey()]){try{validateBlueprint(drafts[storageKey()]);blueprint=copy(drafts[storageKey()]);}catch{}}
-  experimentInputs=copy(demoEvents());referenceBlueprint=mode==='investigation'?getBlueprint(entry.referenceFile):null;comparisonRule=copy(entry?.comparison||{timing:'sequence'});experimentHorizon=(mode==='investigation'?entry.ordinaryBudget:entry?.budget)||160;
+  experimentInputs=copy(demoEvents());referenceBlueprint=mode==='investigation'?getBlueprint(entry.referenceFile):null;comparisonRule=copy(entry?.initialComparison||entry?.comparison||{timing:'sequence'});experimentHorizon=(mode==='investigation'?entry.ordinaryBudget:entry?.budget)||160;
   const saved=experimentDrafts[storageKey()];
   if(!fresh&&!reference&&saved){if(Array.isArray(saved.inputs))experimentInputs=copy(saved.inputs);if(mode!=='investigation')referenceBlueprint=saved.reference||null;comparisonRule=saved.comparison||comparisonRule;experimentHorizon=saved.horizon||experimentHorizon;}
   instrument=(!fresh&&saved?.instrument)||null;restoreBoundProbes();
@@ -545,7 +546,7 @@ function soundStep(session,branch,lastId,fromTick) {
 }
 function advance(count=1){
   if(!engine)return;for(let i=0;i<count;i++){
-    if(engine.tick>=replay.options.maxTick){setRunning(false);notify(t('已到本次实验的 100000 拍界限。可以复位或保存标本。',"Reached the 100,000-tick limit. Reset the run or save a specimen."));break;}
+    if(engine.tick>=experimentHorizon){setRunning(false);notify(t('已到观察终点。可延长观察窗。','Observation horizon reached. Extend the window to continue.'));break;}
     const beforeCount=engine.outputs.length+(referenceReplay?.engine.outputs.length||0);
     const beforeIdle=engine.idle(),beforeRefIdle=referenceReplay?.engine.idle();
     const fromTick=engine.tick,aId=engine.journal.at(-1)?.id??0,bId=referenceReplay?.engine.journal.at(-1)?.id??0;
@@ -560,7 +561,7 @@ function advance(count=1){
     }
     if(engine.faults.length||referenceReplay?.engine.faults.length){setRunning(false);break;}
     if(engine.idle()&&(!referenceReplay||referenceReplay.engine.idle())){setRunning(false);finishExperiment();break;}
-    if((mode==='investigation'||introActive)&&engine.tick>=experimentHorizon){setRunning(false);finishExperiment();break;}
+    if(engine.tick>=experimentHorizon){setRunning(false);finishExperiment();break;}
   }drawDirty=uiDirty=true;
 }
 function updateState(){
@@ -575,7 +576,8 @@ function updateState(){
   if(reading.hidden!==wasHidden)resize();
   const outs=engine.outputs.filter(e=>!e.port.startsWith('_'));$('output-count').textContent=outs.length;const grouped=new Map();for(const e of outs){if(!grouped.has(e.port))grouped.set(e.port,[]);grouped.get(e.port).push(e.value);}
   $('output-readings').innerHTML=grouped.size?[...grouped].slice(0,12).map(([port,values])=>`<div class="reading"><span>${escapeHTML(port)}</span><b title="${values.slice(-30).join(', ')}">${values.slice(-8).join(' · ')}</b></div>`).join(''):`<span class="muted">${t('尚无信号到达','No arrivals yet')}</span>`;
-  updateQueues();drawTimeline();$('back-step').disabled=engine.tick===0;$('time-cursor').max=Math.max(chronograph.window().end,recordThrough,engine.tick);$('time-cursor').value=engine.tick;$('cursor-readout').textContent=`T ${engine.tick}`;panels.renderStage();
+  if(document.activeElement!==$('observation-horizon'))$('observation-horizon').value=experimentHorizon;
+  updateQueues();drawTimeline();$('back-step').disabled=engine.tick===0;$('time-cursor').max=experimentHorizon;$('time-cursor').value=engine.tick;$('cursor-readout').textContent=`T ${engine.tick}`;panels.renderStage();
 }
 function frame(now){
   if(onHome){
@@ -721,7 +723,7 @@ function focusLocation(cell,force){
 function seekClock(tick){
   if(!replay)return;foley.silence();claimControl();setRunning(false);clearTimeout(seekTimer);
   try{
-    const target=Math.max(0,Math.min(100000,Math.round(tick)));
+    const target=Math.max(0,Math.min(experimentHorizon,Math.round(tick)));
     engine=replay.seek(target);if(referenceReplay)referenceReplay.seek(target);
     if(mode==='campaign'&&evidence&&engine.tick<=evidence.output.tick)clearEvidence();
     lastStepAt=performance.now();drawDirty=uiDirty=true;updateState();
@@ -747,25 +749,30 @@ function finishExperiment(){
   introActive=false;document.body.dataset.intro='false';inputsDirty=false;
   recordComparison();
   if(evidence?.comparison)clearEvidence();
-  if(mode==='investigation'&&experimentInputs.length<=4096&&lastComparison?.equal===false&&!lastComparison.blocked){
-    const rule=entry.comparison,options={provenance:comparisonContract(rule).matchLineage};
-    const original=new Engine(getBlueprint(entry.file),options),reference=new Engine(getBlueprint(entry.referenceFile),options);
-    for(const input of experimentInputs){
-      original.schedule(input.port,input.value,input.at);
-      reference.schedule(input.port,input.value,input.at);
-    }
-    const horizon=witnessHorizon(entry,experimentInputs);
-    original.run(horizon);reference.run(horizon);
-    const cmp=observePair(original,reference,rule);
-    if(cmp.equal===false){
-      const old=caseProgress[entry.id]||{};
-      caseProgress[entry.id]={...old,witness:{inputs:copy(experimentInputs),tick:cmp.first.tick},solved:Boolean(old.repaired)};
-      saveCaseProgress();renderCase();renderCatalog();
-    }
-  }
+  if(!entry?.comparison?.matchLineage)recordCaseWitness();
   renderExperimentSummary();drawDirty=uiDirty=true;
 }
-function runExperiment(audible=true){
+function recordCaseWitness(){
+  const first=lastComparison?.first;
+  if(mode!=='investigation'||!first||experimentInputs.length>4096)return;
+  const rule=comparisonContract(entry.comparison);
+  if(rule.matchLineage && (!comparisonContract(comparisonRule).matchLineage || !first.lineage ||
+      evidence?.comparison!==first || !evidence.lineage?.complete))return;
+  const options={provenance:rule.matchLineage};
+  const original=new Engine(getBlueprint(entry.file),options),reference=new Engine(getBlueprint(entry.referenceFile),options);
+  for(const input of experimentInputs){
+    original.schedule(input.port,input.value,input.at);
+    reference.schedule(input.port,input.value,input.at);
+  }
+  const end=Math.min(recordThrough,experimentHorizon,witnessHorizon(entry,experimentInputs));
+  original.run(end);reference.run(end);
+  const observed=observePair(original,reference,rule).first;
+  if(!observed || rule.matchLineage && (!observed.lineage||observed.port!==first.port||observed.index!==first.index))return;
+  const progress=caseProgress[entry.id]||{};
+  caseProgress[entry.id]={...progress,witness:{inputs:copy(experimentInputs),tick:observed.observedAt},solved:Boolean(progress.repaired)};
+  saveCaseProgress();renderCase();renderCatalog();
+}
+function runExperiment(audible=true,locate=true){
   if(!replay)return;setRunning(false);clearTimeout(seekTimer);
   try{
     engine=replay.seek(experimentHorizon);
@@ -773,7 +780,7 @@ function runExperiment(audible=true){
     finishExperiment();chronograph.fit();updateState();
     const d=lastComparison?.first;
     if(d){
-      seekClock((d.lineage||d.reason==='silent-divergence'?d.observedAt:d.tick)+1);
+      if(locate)seekClock((d.lineage||d.reason==='silent-divergence'?d.observedAt:d.tick)+1);
       if(audible)soundDivergence();
       notify(t(`分歧已重现 · ${d.port} 第 ${d.index+1} 滴 · T ${d.tick}`,`Divergence · ${d.port} drop ${d.index+1} at T ${d.tick}`),!showComparison);
     }else if(lastComparison?.blocked)notify(t('有分支执行错误，请检查线路。','A branch stopped with a fault. Check the route.'));
@@ -786,7 +793,7 @@ function runExperiment(audible=true){
 }
 function nextActivity(){
   const target=selected||probes.at(-1);
-  if(!target){notify(t('先选择一个需要观察的格子。',"Select a cell to observe first."));return;}setRunning(false);const limit=Math.min(100000,engine.tick+Math.max(1000,experimentHorizon));
+  if(!target){notify(t('先选择一个需要观察的格子。',"Select a cell to observe first."));return;}setRunning(false);const limit=experimentHorizon;
   while(engine.tick<limit&&!engine.halted){
     const before=engine.journal?.at(-1)?.id||0;
     replay.step();engine=replay.engine;if(referenceReplay)referenceReplay.seek(engine.tick);
@@ -853,6 +860,7 @@ function traceDivergence(branch){
   const path=traced??{branch,index,output,events:[],complete:false};
   const rejoin=comparisonMarks?.operations?.[branch];
   evidence={...path,comparison:first,operation:rejoin?{event:rejoin,inputs:[]}:traceOperation(path.events),revealedAt:performance.now()};
+  if(mode==='investigation'&&entry.comparison.matchLineage)recordCaseWitness();
   renderEvidence();drawDirty=uiDirty=true;
 }
 function locateDivergenceOperation(){
@@ -892,7 +900,7 @@ $('jump-divergence').onclick=()=>{if(evidence?.comparison)dismissDivergence();el
 $('pin-reference').onclick=()=>{referenceBlueprint=copy(blueprint);showComparison=true;resetEngine(true);persist();notify(t('对照已固定。修改后将从同一初态重演相同输入。',"Reference pinned. Replay after editing to compare both machines with the same inputs."));};
 for(const input of $('comparison-contract').querySelectorAll('[data-match]')){
   input.onchange=()=>{
-    cancelProbe();
+    notify('',false);cancelProbe();
     comparisonRule={...comparisonContract(comparisonRule),[input.dataset.match]:input.checked};
     divergenceAnnounced=false;evidence=null;
     if(recordThrough>engine.tick)runExperiment(false);
@@ -940,6 +948,20 @@ $('compare-toggle').onclick=()=>{
   renderEvidence();renderExperimentSummary();resize();
 };
 $('specimen-export').onclick=showSpecimenExport;
+$('pack-specimen').onclick=showSpecimenExport;
+const horizonControl=$('observation-horizon');
+horizonControl.onchange=()=>{
+  const next=horizonControl.valueAsNumber;
+  if(!Number.isInteger(next)||next<1||next>100000){
+    horizonControl.value=experimentHorizon;
+    notify(t('观察终点须为 1 至 100000 的整数。','Choose a whole observation horizon from 1 to 100000.'));return;
+  }
+  if(next===experimentHorizon)return;
+  claimControl();cancelProbe();foley.silence();clearEvidence();
+  experimentHorizon=next;divergenceAnnounced=false;
+  runExperiment(false,false);persist();
+};
+horizonControl.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();horizonControl.blur();}};
 
 $('play').onclick=togglePlayback;
 $('step').onclick=()=>{if(verifying)return;claimControl();setRunning(false);advance();};

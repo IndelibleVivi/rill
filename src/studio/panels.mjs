@@ -4,6 +4,8 @@ import { MASTERS, LEVELS } from '../fixtures.mjs';
 import { CASES } from '../investigations.mjs';
 import { materialInfo, probeHint, canUseProbe, glyph } from './materials.mjs';
 import { entryText, t } from './locale.mjs';
+import { selectedArbitration } from './evidence.mjs';
+import { binaryIngress } from './renderer.mjs';
 
 export const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -183,7 +185,9 @@ export function createPanels(getState,actions){
         stage=modified?'verify':'repair';label=t('验证修复','Verify Repair');
         caption=entryText(entry,'repairGoal');
       }else if(lastComparison?.first&&!inputsDirty){
-        stage='divergence';label=t('进入检修','Start Repair');
+        const needsTrace=entry.comparison.matchLineage&&!p.witness;
+        stage=needsTrace?'trace':'divergence';
+        label=needsTrace?t('追溯来源','Trace origins'):t('进入检修','Start Repair');
         const tick=lastComparison.first.tick;
         caption=t(`回看 T${tick} 的首次分歧。`,`Trace the first difference at T${tick}.`);
       }else{
@@ -192,6 +196,8 @@ export function createPanels(getState,actions){
           :lastComparison?.equal?t('这一次，两份证词相同。','Both machines agree on this run.')
           :t('两台机器接受同样的输入。','Both machines receive the same inputs.');
       }
+      if(entry.comparison.matchLineage&&!p.witness&&!repairMode&&!inputsDirty&&!lastComparison?.first)
+        caption=t('两滴的读数相同。比较合同时，还想核对什么？','Two drops share a reading. What else should the contract compare?');
     }else if(mode==='campaign'){stage='verify';label=t('检验线路','Check Route');caption='';}
     else if(mode==='sketch'){caption=t('铺轨与放置，接入一滴。','Lay Track, place tiles and send in a drop.');}
     else{
@@ -209,8 +215,8 @@ export function createPanels(getState,actions){
     $('play').disabled=verifying;
     $('stage-caption').textContent=caption;$('stage-caption').title=caption;
     $('repair-toggle').textContent=repairMode?t('结束检修','Finish Editing'):mode==='master'?t('编辑蓝图','Edit Blueprint'):t('检修','Repair');
-    $('repair-toggle').hidden=mode==='campaign'||mode==='sketch'||stage==='divergence';
-    $('studio-progress').innerHTML=mode==='investigation'?`<span class="${['observe','replay'].includes(stage)?'current':'done'}">${t('观察','Observe')}</span><span class="${stage==='divergence'?'current':caseProgress[entry.id]?.witness?'done':''}">${t('追溯','Trace')}</span><span class="${['repair','verify'].includes(stage)?'current':stage==='solved'?'done':''}">${t('检修','Repair')}</span>`
+    $('repair-toggle').hidden=mode==='campaign'||mode==='sketch'||stage==='divergence'||stage==='trace';
+    $('studio-progress').innerHTML=mode==='investigation'?`<span class="${['observe','replay'].includes(stage)?'current':'done'}">${t('观察','Observe')}</span><span class="${['trace','divergence'].includes(stage)?'current':caseProgress[entry.id]?.witness?'done':''}">${t('追溯','Trace')}</span><span class="${['repair','verify'].includes(stage)?'current':stage==='solved'?'done':''}">${t('检修','Repair')}</span>`
       :`<span>${mode==='campaign'?t('六关启蒙','Campaign'):mode==='master'?t('大师图鉴','Masterworks'):t('空白台','Open Lab')}</span>`;
     $('schedule-summary').hidden=mode==='sketch'||mode==='investigation'||mode==='master'&&repairMode;$('inject').hidden=mode==='investigation'||mode==='campaign'||Boolean(s.referenceBlueprint)||mode==='master'&&repairMode;$('stage-caption').hidden=mode==='master'&&repairMode;
     $('studio-progress').hidden=mode!=='investigation';$('stage-caption').closest('.primary-loop').hidden=mode==='campaign'||mode==='sketch';$('studio-progress').closest('.stage-footer').hidden=mode==='campaign'||mode==='sketch';
@@ -231,6 +237,7 @@ export function createPanels(getState,actions){
     document.querySelector('.experiment-bar').hidden=mode==='campaign'&&!referenceBlueprint;
     document.querySelector('.branch-a').hidden=!paired;
     $('reference-legend').hidden=!paired;
+    $('pack-specimen').hidden=mode!=='sketch';
     $('compare-toggle').hidden=!referenceBlueprint;
     $('compare-toggle').classList.toggle('active',paired);
     $('compare-toggle').setAttribute('aria-pressed',String(paired));
@@ -293,7 +300,9 @@ export function createPanels(getState,actions){
       <p class="node-plain">${esc(info.hint.split(' · ').slice(1).join(' · '))}</p>
       <details class="material-rule"><summary>${t('完整规则','Full Rule')}</summary><p class="selection-rule">${info.rule}</p></details>
       ${rotateRow}${parameter}${port}
+      <dl id="ingress-reading" aria-label="${t('入口队列','Inlet queues')}" hidden></dl>
       <details class="node-details"><summary>${t('方向与队列','Directions &amp; Queues')}</summary><div class="queue-grid" id="queues"></div></details>
+      <div id="arbitration-reading" aria-label="${t('同拍抵达','Same-tick arrivals')}" hidden></div>
       ${repair}${probe}`;
     for(const b of $('selection').querySelectorAll('[data-dir]'))b.onclick=()=>actions.editCell(c,{dir:+b.dataset.dir});
     if($('tile-param')){const commit=()=>{const input=$('tile-param'),n=Number(input.value),min=c.type==='sieve'?2:c.type==='delay'?1:0,max=c.type==='delay'?999999999:Number.MAX_SAFE_INTEGER;if(!input.value.trim()||!Number.isSafeInteger(n)||n<min||n>max){actions.notify(t('参数超出有效整数范围。','Enter a whole number in the allowed range.'));renderSelection();return;}if(n!==c.p)actions.editCell(c,{p:n});};$('tile-param').onchange=commit;$('tile-param').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commit();}};on('apply-tile-param',commit);}
@@ -319,7 +328,29 @@ export function createPanels(getState,actions){
     for(const b of $('selection').querySelectorAll('[data-replace]'))b.onclick=()=>actions.replaceCell(c,b.dataset.replace);
     on('probe-selected',()=>actions.toggleProbe(c.x,c.y));on('repair-selected',actions.enterRepair);updateQueues();actions.positionInspector();
   }
-  function updateQueues(){const {selected,blueprint,engine,evidence,referenceEngine}=getState(),c=selected&&blueprint.cells.find(c=>c.x===selected.x&&c.y===selected.y);if(!c||!$('queues')||!engine)return;const q=(evidence?.branch==='b'&&referenceEngine?referenceEngine:engine).inspect(c.x,c.y);if(!q)return;$('queues').innerHTML=q.queues.map((a,i)=>`<div><span>${['E','S','W','N'][i]}</span><b>${a.length?a.slice(0,4).join('·')+(a.length>4?'…':''):'—'}</b></div>`).join('')+(q.pending.length?`<div class="pending-queue">${t('待抵达 / 释放','Scheduled arrivals / releases')} <b>${q.pending.length}</b></div>`:'');}
+  function updateQueues(){
+    const {selected,engine,evidence,referenceEngine,showComparison}=getState(),queues=$('queues');
+    if(!selected||!queues||!engine)return;
+    const paired=referenceEngine&&showComparison!==false,activeBranch=paired&&evidence?.branch==='b'?'b':'a';
+    const q=(activeBranch==='b'?referenceEngine:engine).inspect(selected.x,selected.y);
+    queues.innerHTML=(q?.queues??[]).map((a,i)=>`<div><span>${directions[i]}</span><b>${a.length?a.slice(0,4).join('·')+(a.length>4?'…':''):'—'}</b></div>`).join('')
+      +(q?.pending.length?`<div class="pending-queue">${t('待抵达 / 释放','Scheduled arrivals / releases')} <b>${q.pending.length}</b></div>`:'');
+    const ingress=$('ingress-reading'), inlets=binaryIngress(q?.tile,q?.queues), cardinal=t(['东','南','西','北'],['East','South','West','North']);
+    ingress.hidden=!inlets.length;
+    ingress.innerHTML=inlets.map(({role,side,count})=>{
+      const name=role==='main'?t('主入口','Main inlet'):t('侧入口','Side inlet');
+      const label=`${paired?activeBranch.toUpperCase()+' · ':''}${name} · ${cardinal[side]}`;
+      return `<div data-ingress="${role}" data-side="${side}"><dt>${label}</dt><dd data-queue-count="${count}">${count}</dd></div>`;
+    }).join('');
+    const arbitration=$('arbitration-reading');
+    const recorded=[['a',engine],...(paired?[['b',referenceEngine]]:[])]
+      .map(([branch,lane])=>[branch,selectedArbitration(lane,selected)]).filter(([,record])=>record);
+    arbitration.hidden=!recorded.length;
+    arbitration.innerHTML=recorded.map(([branch,{tick,arrivals}])=>`<section data-arbitration-branch="${branch}" data-tick="${tick}" aria-label="${t('同拍抵达','Same-tick arrivals')} T${tick}">
+      <p>${paired?branch.toUpperCase()+' · ':''}${t('同拍抵达','Same-tick arrivals')} <b>T${tick}</b></p>
+      <ol>${arrivals.map(({x,y,value},i)=>`<li data-arbitration-arrival data-order="${i+1}" data-source-x="${x}" data-source-y="${y}">${t('来自','From')} (${x}, ${y}) · ${value}</li>`).join('')}</ol>
+    </section>`).join('');
+  }
   function renderDivergence(evidence){
     const comparison=evidence?.comparison, reading=$('divergence-reading');
     reading.hidden=!comparison;

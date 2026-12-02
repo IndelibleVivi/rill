@@ -95,12 +95,51 @@ def new_page(context, allow):
     return page, errors
 
 
-def check_web(browser, base, viewport, locale, file):
+def capture(page, screenshots, name):
+    if screenshots is not None:
+        page.screenshot(path=screenshots / f"{name}.png")
+
+
+def check_home(page, locale):
+    check_view(page, locale, "#home-view")
+    output = page.locator("#home-output")
+    period = page.locator("#home-period")
+    step = page.locator("#home-step")
+    expect(output).to_have_text("—")
+    expect(period).to_have_text("—")
+    for _ in range(5):
+        step.click()
+    expect(output).to_have_text("T4")
+    expect(period).to_have_text("—")
+    for _ in range(7):
+        step.click()
+    expect(output).to_have_text("T11")
+    expect(period).to_have_text("7")
+
+    for delay, next_tick, expected_period in [(4, 14, 10), (7, 17, 13)]:
+        choice = page.locator(f'[data-home-delay="{delay}"]')
+        choice.click()
+        expect(choice).to_have_attribute("aria-pressed", "true")
+        for _ in range(next_tick + 1):
+            if period.inner_text() != "—":
+                break
+            step.click()
+        expect(output).to_have_text(f"T{next_tick}")
+        expect(period).to_have_text(str(expected_period))
+    sound = page.locator("#home-sound")
+    pressed = sound.get_attribute("aria-pressed")
+    sound.click()
+    expect(sound).to_have_attribute("aria-pressed", "false" if pressed == "true" else "true")
+    sound.click()
+
+
+def check_web(browser, base, viewport, locale, file, screenshots):
     context = browser.new_context(viewport=viewport, reduced_motion="reduce")
     try:
         page, errors = new_page(context, (f"{base}/", "blob:", "data:"))
         page.goto(f"{base}/{file}")
-        check_view(page, locale, "#home-view")
+        check_home(page, locale)
+        capture(page, screenshots, f"{locale}-home-{viewport['width']}")
 
         page.locator('#home-root a[href="#play"]').first.click()
         expect(page).to_have_url(f"{base}/{file}#play")
@@ -120,6 +159,17 @@ def check_web(browser, base, viewport, locale, file):
         check_view(page, locale, "#app")
         page.go_back()
         check_view(page, locale, "#play-view")
+        if viewport["width"] >= 1000:
+            check_public_case(page, locale, base, file, screenshots)
+            check_observation(page, locale, base, file, screenshots)
+        else:
+            page.goto(f"{base}/{file}#play/investigations/06-twin-sevens")
+            check_view(page, locale, "#app")
+            horizon = page.locator("#observation-horizon")
+            horizon.fill("22")
+            horizon.press("Enter")
+            page.wait_for_function("RILL_INSPECT().horizon === 22 && RILL_INSPECT().tick === 22")
+            capture(page, screenshots, f"{locale}-twin-sevens-{viewport['width']}")
         assert not errors, errors
     except Exception as error:
         if errors:
@@ -129,10 +179,161 @@ def check_web(browser, base, viewport, locale, file):
         context.close()
 
 
-def import_experiment(page, locale, title, blueprint, reference, inputs, horizon):
+def import_text(page, locale, specimen):
     page.locator("#tab-specimens").click()
     page.locator("#cabinet-import").click()
     check_view(page, locale, "#modal")
+    page.locator("#blueprint-code").fill(specimen)
+    page.locator("#do-import").click()
+    expect(page.locator("#modal")).to_be_hidden()
+
+
+def edit_delay(page, column, row, before, after):
+    click_cell(page, column, row)
+    parameter = page.locator("#tile-param")
+    expect(parameter).to_have_value(str(before))
+    parameter.fill(str(after))
+    page.locator("#apply-tile-param").click()
+    expect(parameter).to_have_value(str(after))
+
+
+def download_json(page, selector):
+    with page.expect_download() as result:
+        page.locator(selector).click()
+    return json.loads(result.value.path().read_text())
+
+
+def check_public_case(page, locale, base, file, screenshots):
+    case_id = "06-twin-sevens"
+    page.goto(f"{base}/{file}#play/investigations/{case_id}")
+    page.wait_for_function("(id) => RILL_INSPECT().id === id", arg=case_id)
+    check_view(page, locale, "#app")
+    contract = page.evaluate("RILL_INSPECT().contract")
+    assert contract["matchValue"] and not contract["matchTick"] and not contract["matchLineage"]
+
+    page.locator("#primary-action").click()
+    page.wait_for_function("RILL_INSPECT().comparison?.equal === true")
+    assert page.evaluate("RILL_INSPECT().outputs.filter(o => o.port === 'out').map(o => [o.tick, o.value])") == [
+        [22, 7], [23, 7],
+    ]
+    toast = page.locator("#toast")
+    agreement = toast.inner_text()
+    assert agreement
+    page.locator('[data-match="matchLineage"]').check()
+    page.wait_for_function("RILL_INSPECT().comparison?.first?.reason === 'lineage'")
+    expect(toast).not_to_contain_text(agreement)
+    assert not page.evaluate("RILL_INSPECT().caseProgress.witness ?? null")
+    page.locator("#jump-divergence").click()
+    diff = page.locator("#divergence-reading")
+    expect(diff).to_be_visible()
+    expect(page.locator("#divergence-a strong")).to_have_text("7")
+    expect(page.locator("#divergence-b strong")).to_have_text("7")
+    page.wait_for_function("""() => {
+        const canvas = document.querySelector('#timeline');
+        const context = canvas.getContext('2d');
+        if (!canvas.width || !canvas.height) return false;
+        const {data} = context.getImageData(0, 0, canvas.width, canvas.height);
+        const painted = data.some((channel, index) => index % 4 === 3 && channel > 0);
+        return painted && RILL_INSPECT().studio.timelineHits.some(hit => hit.kind === 'forensic');
+    }""")
+    capture(page, screenshots, f"{locale}-twin-sevens-trace")
+    for branch, frame in [("a", 1), ("b", 0)]:
+        page.locator(f"#divergence-{branch}").click()
+        page.locator("#divergence-events").click()
+        expect(page.locator(".ancestry-list button").first).to_be_visible()
+        roots = page.locator("#modal-content li b")
+        expect(roots).to_have_count(2)
+        assert set(roots.all_inner_texts()) == {f"choice#{frame}", f"data#{frame}"}
+        check_view(page, locale, "#modal")
+        page.locator("#modal-close").click()
+    page.wait_for_function("RILL_INSPECT().caseProgress.witness?.tick === 22")
+
+    page.locator("#primary-action").click()
+    page.wait_for_function("RILL_INSPECT().studio.repairMode")
+    edit_delay(page, 8, 5, 8, 9)
+    edit_delay(page, 8, 8, 4, 3)
+    with page.expect_event("worker") as worker:
+        page.locator("#primary-action").click()
+    assert worker.value.url.startswith("blob:")
+    page.wait_for_function("RILL_INSPECT().lastVerification?.ok === true")
+    page.wait_for_function("RILL_INSPECT().caseProgress.solved === true")
+    check_view(page, locale, "#modal")
+    capture(page, screenshots, f"{locale}-twin-sevens-verified")
+    repair = download_json(page, "#save-repair-specimen")
+    assert repair["format"] == "rill-experiment/1"
+    assert repair["blueprint"] != repair["reference"] and repair["inputs"]
+    page.locator("#return-to-case").click()
+
+    page.goto(f"{base}/{file}#explore/lab")
+    page.wait_for_function("RILL_INSPECT().mode === 'sketch' && RILL_INSPECT().cells === 0")
+    page.locator("#pack-specimen").click()
+    check_view(page, locale, "#modal")
+    empty = download_json(page, "#download-specimen")
+    assert empty["format"] == "rill-experiment/1" and empty["blueprint"]["cells"] == []
+    assert empty.get("reference") is None
+    page.locator("#modal-close").click()
+
+    example = page.request.get(f"{base}/docs/examples/twin-sevens.experiment.json")
+    assert example.ok, example.status
+    import_text(page, locale, example.text())
+    page.wait_for_function("RILL_INSPECT().mode === 'sketch' && RILL_INSPECT().reference")
+    assert page.evaluate("RILL_INSPECT().comparison?.first?.reason") == "lineage"
+
+    page.locator("#pack-specimen").click()
+    check_view(page, locale, "#modal")
+    title = "相同数值，保留来处" if locale == "zh-CN" else "Equal values, recorded roots"
+    note = "两滴七的来处不一致。" if locale == "zh-CN" else "The two sevens disagree by lineage."
+    page.locator("#specimen-title").fill(title)
+    page.locator("#specimen-note").fill(note)
+    specimen = download_json(page, "#download-specimen")
+    assert (specimen["title"], specimen["note"]) == (title, note)
+    for key in ("blueprint", "reference", "inputs", "comparison", "horizon"):
+        assert specimen[key] == example.json()[key], key
+    page.locator("#modal-close").click()
+    import_text(page, locale, json.dumps(specimen))
+    expect(page.locator("#work-name")).to_have_text(title)
+    assert page.evaluate("RILL_INSPECT().comparison?.first?.reason") == "lineage"
+
+
+def check_observation(page, locale, base, file, screenshots):
+    page.goto(f"{base}/{file}#play/investigations/05-returns")
+    page.wait_for_function("RILL_INSPECT().id === '05-returns'")
+    horizon = page.locator("#observation-horizon")
+    expect(horizon).to_have_attribute("min", "1")
+    expect(horizon).to_have_attribute("max", "100000")
+    expect(horizon).to_have_attribute("step", "1")
+    page.locator("#primary-action").click()
+    for end in (6, 22, 350, 6):
+        horizon.fill(str(end))
+        horizon.press("Enter")
+        page.wait_for_function("(end) => RILL_INSPECT().horizon === end && RILL_INSPECT().tick === end", arg=end)
+        if end == 6:
+            assert page.evaluate("RILL_INSPECT().comparison?.first ?? null") is None
+            assert page.evaluate("RILL_INSPECT().evidence ?? null") is None
+            expect(page.locator("#jump-divergence")).to_be_disabled()
+        else:
+            assert page.evaluate("RILL_INSPECT().comparison?.first?.tick") == 21
+            page.locator("#jump-divergence").click()
+            expect(page.locator("#divergence-reading")).to_be_visible()
+        if end == 350:
+            cursor = page.evaluate("RILL_INSPECT().tick")
+            page.locator("#timeline-window-end").fill("250")
+            page.locator("#timeline-window-start").fill("18")
+            page.wait_for_function("""() => {
+                const state = RILL_INSPECT(), view = state.studio.timelineWindow;
+                return state.horizon === 350 && view.start === 18 && view.end === 250;
+            }""")
+            assert page.evaluate("RILL_INSPECT().tick") == cursor
+            check_view(page, locale, "#app")
+            capture(page, screenshots, f"{locale}-observation-window")
+    for invalid in ("0", "6.5", "100001"):
+        horizon.fill(invalid)
+        horizon.press("Enter")
+        expect(horizon).to_have_value("6")
+        assert page.evaluate("RILL_INSPECT().horizon") == 6
+
+
+def import_experiment(page, locale, title, blueprint, reference, inputs, horizon):
     specimen = {
         "format": "rill-experiment/1",
         "title": title,
@@ -143,9 +344,7 @@ def import_experiment(page, locale, title, blueprint, reference, inputs, horizon
         "horizon": horizon,
         "cursor": horizon,
     }
-    page.locator("#blueprint-code").fill(json.dumps(specimen))
-    page.locator("#do-import").click()
-    expect(page.locator("#modal")).to_be_hidden()
+    import_text(page, locale, json.dumps(specimen))
     expect(page.locator("#work-name")).to_have_text(title)
 
 
@@ -405,8 +604,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dist", type=Path, default=Path(__file__).resolve().parents[1] / "dist")
     parser.add_argument("--browser", help="Override the Playwright Chromium executable")
+    parser.add_argument("--screenshots", type=Path, help="Save representative screenshots to this directory")
     args = parser.parse_args()
     dist = args.dist.resolve()
+    if args.screenshots is not None:
+        args.screenshots.mkdir(parents=True, exist_ok=True)
     if not dist.is_dir():
         parser.error(f"Build output missing at {dist}. Run npm run build first.")
 
@@ -424,7 +626,7 @@ def main():
                     ("en", "en.html", "RILL-Studio-en.html"),
                 ]:
                     for viewport in (desktop, mobile):
-                        check_web(browser, base, viewport, locale, web)
+                        check_web(browser, base, viewport, locale, web, args.screenshots)
                         print(f"PASS {locale} web {viewport['width']}px", flush=True)
                     check_offline(browser, dist, desktop, mobile, locale, offline)
                     print(f"PASS {locale} offline {offline} (workbench, forensics and rhythm)", flush=True)

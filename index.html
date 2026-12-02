@@ -32,7 +32,7 @@
     <div class="workbench">
       <aside class="library" id="library" aria-label="机器目录" data-audit-occluder="library">
         <div class="library-heading"><span class="eyebrow">A CABINET OF MACHINES</span><span class="tiny-mark" aria-hidden="true">◇</span></div>
-        <div id="chapter-intro" class="chapter-intro"><span class="eyebrow">DIVERGENCE ARCHAEOLOGY</span><h2>迟到的证词</h2><p>五份异常记录。找到让机器露出破绽的那次实验。</p></div>
+        <div id="chapter-intro" class="chapter-intro"><span class="eyebrow">DIVERGENCE ARCHAEOLOGY</span><h2>迟到的证词</h2><p>找到让两台机器给出不同证词的那次实验。</p></div>
         <nav id="catalog" aria-label="机器或关卡"></nav>
         <div class="library-bottom"><button id="new-sketch">空白实验台</button><div class="file-actions"><button id="import">导入</button><button id="export">蓝图</button><button id="specimen-export">标本</button></div><a href="rill-source.zip" download class="source-link" id="source-link">完整源码与验证套件</a></div>
       </aside>
@@ -49,7 +49,7 @@
             <div class="work-heading"><div class="eyebrow" id="work-kicker">FIRST CONTACT / 01</div><a class="work-index" id="work-index" href="#play"></a></div>
             <h1 id="work-name">曲折的第一滴</h1>
             <div class="work-metrics"><span><b id="area-metric">2</b> <small>枚元件</small></span><span><b id="bounds-metric">15 × 8</b> <small>空间</small></span><span class="title-rule"></span><span class="coordinate" id="coordinates" hidden></span></div>
-            <div class="experiment-bar" data-audit-occluder="branch-legend"><div class="branch-legend"><span class="branch-a">A <span>手中机器</span></span><span class="branch-b" id="reference-legend" hidden>B <span>行为对照</span></span></div><div class="branch-actions"><button id="pin-reference" title="固定当前蓝图为行为对照">固定对照</button><button id="compare-toggle" aria-pressed="true" title="显示或隐藏对照虚影">双轨</button></div></div>
+            <div class="experiment-bar" data-audit-occluder="branch-legend"><div class="branch-legend"><span class="branch-a">A <span>手中机器</span></span><span class="branch-b" id="reference-legend" hidden>B <span>行为对照</span></span></div><div class="branch-actions"><button id="pin-reference" title="固定当前蓝图为行为对照">固定对照</button><button type="button" id="pack-specimen" hidden>打包标本 ↗</button><button id="compare-toggle" aria-pressed="true" title="显示或隐藏对照虚影">双轨</button></div></div>
           </section>
           <aside class="inspector" id="inspector" aria-label="案件档案卡" data-audit-occluder="case-card">
             <div class="inspector-title"><span class="eyebrow">OBSERVATION / RILL</span><button id="inspector-close" class="mobile-inspector" aria-label="关闭案件卡">×</button></div><p class="machine-description" id="description"></p><div class="mission-box" id="mission-box" hidden></div><section id="case-dossier" class="case-dossier" hidden></section>
@@ -103,7 +103,11 @@
               <div class="divergence-actions"><button id="divergence-events" type="button" class="text-button">记录 ↗</button><button id="divergence-dismiss" type="button" class="icon-button" aria-label="收起分歧读数">×</button></div>
             </section>
             <canvas id="timeline" tabindex="0" aria-label="输入与双轨输出时序。拖动菱形改变注入周期；点击输出刻点追溯来源；滚轮缩放，拖动空白平移。" role="application"></canvas><div class="scope-empty" id="scope-empty">改变一个输入，看看证词是否一致。</div>
-            <div class="timeline-navigator" hidden aria-hidden="true"><input id="timeline-window-start" type="range" min="0" max="180" value="0" step="1" tabindex="-1"><input id="timeline-window-end" type="range" min="0" max="180" value="16" step="1" tabindex="-1"></div>
+            <div class="timeline-navigator">
+              <label class="timeline-bound">视窗起点<input id="timeline-window-start" type="range" min="0" max="160" value="0" step="1"></label>
+              <label class="timeline-bound">视窗终点<input id="timeline-window-end" type="range" min="0" max="160" value="16" step="1"></label>
+              <label class="observation-bound" title="执行到此游标，观察此前的事件">观察至 T<input id="observation-horizon" type="number" min="1" max="100000" step="1" inputmode="numeric" value="160"></label>
+            </div>
             <div class="replay-controls"><button id="jump-divergence" aria-controls="divergence-reading" disabled>↗ 首次分歧</button><input id="time-cursor" type="range" min="0" max="160" value="0" step="1" aria-label="回溯到周期"><output id="cursor-readout">0 / 160</output><button id="next-activity" title="停在选中格的下一次真实活动">下一活动 →</button></div>
             <section id="trial-reading" class="trial-reading" aria-label="试跑读数" hidden>
               <div class="trial-reading-values" role="status">

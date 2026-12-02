@@ -1,48 +1,38 @@
-import { Engine, DIRS } from '../engine.mjs';
+import { Engine } from '../engine.mjs';
 import { LEVELS, MASTERS } from '../fixtures.mjs';
 import { CASES } from '../investigations.mjs';
 import { t, entryText, isEnglish } from './locale.mjs';
-import { glyph, materialInfo } from './materials.mjs';
 import { renderChronograph } from './chronograph.mjs';
 import { escapeHTML as esc } from './panels.mjs';
 import { renderField } from './renderer.mjs';
 import { fitStudio } from './layout.mjs';
 import { workbenchLink } from './routes.mjs';
-import { outputAncestry } from './evidence.mjs';
+import { createFoley } from './foley.mjs';
+import { bindingEvents } from './phase.mjs';
 
-const room = {x:8,y:4};
-const tiles = ['fuse','hold','gate'];
+const delayOptions = [1, 4, 7];
+const pulse = {port:'pulse',pitch:2};
+const homeInstrument = {enabled:true,bindings:[pulse],pitchMode:'channel'};
+const phaseWindow = 32;
 const benchRate = 12;
 const specimenRate = 22;
 const chapters = {campaign:LEVELS,investigation:CASES};
-const firstInvestigation = CASES[0];
+const lineageCase = CASES.find(entry=>entry.id==='06-twin-sevens');
 
-function tracks(points) {
-  return points.slice(0,-1).map(([x,y],index) => {
-    const [nx,ny] = points[index+1];
-    return {x,y,type:'track',dir:DIRS.findIndex(([dx,dy]) => x+dx===nx&&y+dy===ny)};
-  });
-}
-function inlet(points,label) {
-  const route = tracks(points);
-  route[0] = {...route[0],type:'source',label};
-  return route;
-}
-function outlet(points,label) {
-  const [x,y] = points.at(-1);
-  return [...tracks(points).slice(1),{x,y,type:'sink',dir:0,label}];
-}
-function tabletop(tile, release) {
+export function homeLoop(delay) {
   return {
-    format:'rill/1',width:20,height:10,
+    format:'rill/1', width:4, height:3,
     cells:[
-      ...inlet([[1,6],[2,6],[3,6],[4,6],[5,6],[6,6],[6,5],[6,4],[7,4],[8,4]],'data'),
-      ...inlet([[8,1],[8,2],[8,3],[8,4]],'release'),
-      {...room,type:tile,dir:0},
-      ...outlet([[8,4],[9,4],[10,4],[11,4],[12,4],[13,4],[13,3],[13,2],[14,2],[15,2],[16,2],[17,2]],'out'),
-      ...outlet([[8,4],[8,5],[8,6],[8,7],[9,7],[10,7],[11,7],[12,7],[13,7],[14,7],[15,7],[16,7]],'side'),
+      {x:0,y:0,type:'source',dir:0,label:'in'},
+      {x:1,y:0,type:'track',dir:1},
+      {x:1,y:1,type:'track',dir:0},
+      {x:2,y:1,type:'echo',dir:0},
+      {x:3,y:1,type:'track',dir:3},
+      {x:3,y:0,type:'track',dir:2},
+      {x:2,y:0,type:'delay',dir:2,p:delay},
+      {x:2,y:2,type:'sink',dir:0,label:pulse.port},
     ],
-    seeds:[{port:'data',value:7,at:0},...(release ? [{port:'release',value:1,at:3}] : [])],
+    seeds:[{port:'in',value:7,at:0}],
   };
 }
 
@@ -62,41 +52,38 @@ function homeMarkup(language) {
   <main class="site-width">
     <section class="site-view" id="home-view" aria-labelledby="home-title">
       <div class="site-heading home-heading">
-        <h1 id="home-title" tabindex="-1">${t('一滴，沿线而行。','Follow the drop.')}</h1>
+        <h1 id="home-title" tabindex="-1">${t('听见一滴回流。','Listen to a loop.')}</h1>
         <div class="site-heading-note">
-          <p>${t('换掉两条线路交会处的元件，看看同一颗珠滴会抵达哪个出口。','Swap the tile where the paths meet and watch which outlet the drop reaches.')}</p>
+          <p>${t('珠滴每绕行一圈，收集器就响一次。改变环路延迟，比较两次抵达相隔多少拍。','A drop circles the loop and sounds the collector on each pass. Change the delay to hear how far apart the arrivals are.')}</p>
         </div>
       </div>
       <div class="home-workplane">
         <div class="home-board-preview drawing-plane">
           <canvas id="home-field" aria-hidden="true"></canvas>
-          <button type="button" id="home-cell" aria-label="${t('换掉中央元件','Swap the centre tile')}" title="${t('换掉中央元件','Swap the centre tile')}"></button>
           <span class="home-clock" id="home-tick" aria-hidden="true">T0</span>
         </div>
         <div class="home-instrument">
           <div class="home-meter">
-            <div><span>${t('数据入口','Data in')}</span><strong>7</strong></div>
-            <span class="meter-arrow" aria-hidden="true">→</span>
-            <div><span id="home-port">${t('出口','Outlet')}</span><output id="home-output" aria-label="${t('出口读数','Outlet reading')}">—</output></div>
+            <div><span>${t('最近抵达','Last arrival')}</span><output id="home-output">—</output></div>
+            <div><span>${t('周期（拍）','Period (ticks)')}</span><output id="home-period">—</output></div>
           </div>
+          <div id="home-phase" aria-hidden="true"></div>
           <p id="home-result" role="status"></p>
-          <a class="home-first-case" id="home-first-investigation" href="${esc(workbenchLink('investigation',firstInvestigation))}">
-            ${esc(t(`打开调查《${entryText(firstInvestigation,'title')}》`,`Open the case “${entryText(firstInvestigation,'title')}”`))}
-            <span aria-hidden="true">→</span>
-          </a>
-          <div class="home-tile-controls" role="group" aria-label="${t('选择中央元件','Choose the centre tile')}">
-            ${tiles.map(type=>`<button type="button" data-home-tile="${type}" aria-pressed="false">
-              ${glyph(type)}<span>${esc(materialInfo(type).name)}</span></button>`).join('')}
+          <div class="home-tile-controls" role="group" aria-label="${t('环路延迟（拍）','Loop delay (ticks)')}">
+            ${delayOptions.map(delay=>`<button type="button" data-home-delay="${delay}" aria-pressed="false">
+              <strong>${delay}</strong><span>${t('拍延迟','tick delay')}</span></button>`).join('')}
           </div>
-          <label class="home-release"><input type="checkbox" id="home-release" checked> ${t('发送释放滴 1','Send release drop 1')}</label>
           <div class="home-actions">
-            <button type="button" class="site-action" id="home-run">${t('重演','Replay')}</button>
+            <button type="button" class="site-action" id="home-run">${t('运行','Run')}</button>
             <button type="button" class="site-plain" id="home-step">${t('单步','Step')}</button>
-            <button type="button" class="site-plain" id="home-trace" aria-pressed="false" hidden>${t('看行迹','Trace')}</button>
+            <button type="button" class="site-plain" id="home-sound" aria-pressed="true">${t('声音','Sound')}</button>
           </div>
         </div>
       </div>
       <nav class="home-directory" aria-label="${t('继续探索 RILL','Continue into RILL')}">
+        <a id="home-lineage-case" href="${esc(workbenchLink('investigation',lineageCase))}">
+          <span><strong>${esc(entryText(lineageCase,'title'))}</strong><small>${t('第六案 · 谱系调查','Case 06 · Lineage investigation')}</small></span><span aria-hidden="true">↗</span>
+        </a>
         <a href="#play"><span><strong>${t('自己接一条路','Build a route')}</strong><small>${t('六关启蒙 · 迟到的证词','Campaign · Late Testimony')}</small></span><span aria-hidden="true">↗</span></a>
         <a href="#explore"><span><strong>${t('看看机器怎样运转','Watch a machine')}</strong><small>${t('五台大师机器 · 空白台','Five masterworks · Open Lab')}</small></span><span aria-hidden="true">↗</span></a>
       </nav>
@@ -108,7 +95,7 @@ function homeMarkup(language) {
       </div>
       <div class="chapter-switch" role="group" aria-label="${t('玩法','Play mode')}">
         <button type="button" data-chapter="campaign" aria-pressed="true">${t('六关启蒙','Campaign')} <small>06</small></button>
-        <button type="button" data-chapter="investigation" aria-pressed="false">${t('迟到的证词','Late Testimony')} <small>05</small></button>
+        <button type="button" data-chapter="investigation" aria-pressed="false">${t('迟到的证词','Late Testimony')} <small>${String(CASES.length).padStart(2,'0')}</small></button>
       </div>
       <div class="play-composition">
         <div class="play-list" id="play-list" role="group" aria-label="${t('关卡路线','Puzzle route')}"></div>
@@ -171,107 +158,122 @@ function canvasSurface(canvas) {
   return {context,width,height};
 }
 
-function paintBoard(canvas, blueprint, engine, options) {
+function paintBoard(canvas, blueprint, engine, options, focusLoop = false) {
   const surface=canvasSurface(canvas);
   if(!surface)return null;
   const {context,width,height}=surface;
   const {camera,scene} = fitStudio(blueprint,{width,height,islands:{}});
+  if (focusLoop) {
+    // Give the eight-cell instrument room to read at both desktop and phone widths.
+    camera.scale = Math.min(88, width/6, height/4.25);
+    camera.x = (width - blueprint.width*camera.scale)/2;
+    camera.y = (height - blueprint.height*camera.scale)/2;
+  }
   renderField(context,{blueprint,engine,width,height,camera,sceneRect:scene,cameraFitted:true,
     transparentPaper:true,showComparison:false,english:isEnglish(),...options},options.now);
-  return camera;
 }
 
 export function createHome(root,{language,getBlueprint,getProgress,getTheme,switchTheme,prefersReducedMotion}) {
   root.innerHTML = homeMarkup(language);
   const get = id => root.querySelector(`#${id}`);
-  const field = get('home-field'), cell = get('home-cell'), release = get('home-release');
-  const run = get('home-run'), trace = get('home-trace'), result = get('home-result');
+  const field = get('home-field'), phase = get('home-phase'), output = get('home-output');
+  const periodOutput = get('home-period'), clock = get('home-tick');
+  const run = get('home-run'), result = get('home-result'), sound = get('home-sound');
   const playCanvas = get('play-diagram'), exploreCanvas = get('explore-diagram');
+  const foley = createFoley();
   let section = 'home';
-  let selectedTile = 'fuse', blueprint, engine, evidence = null, running = false, lastStep = 0;
+  let delay = delayOptions[0], blueprint, engine, running = false, lastStep = 0, muted = false;
   let chapter = 'campaign', item = LEVELS[0], playBlueprint, playEngine;
   let specimen = MASTERS.find(entry=>entry.id==='rhythm'), specimenBoard, specimenEngine;
   let watching = false, specimenStep = 0, dirty = true;
 
   function updateReading() {
-    const arrival = engine.outputs.at(-1);
-    get('home-output').textContent = arrival?.value ?? '—';
-    get('home-port').textContent = arrival?.port ?? t('出口','Outlet');
-    get('home-tick').textContent = `T${arrival?.tick ?? Math.max(0,engine.tick-1)}`;
-    const complete = engine.idle();
-    const status = arrival
-      ? t(`T${arrival.tick} 抵达 ${arrival.port}`,`Arrived at ${arrival.port} on T${arrival.tick}`)
-      : running ? t('信号行进中','Drops in motion')
-        : complete ? t('等待释放滴','Waiting for the release drop') : t('已暂停','Paused');
+    const tick = Math.max(0,engine.tick-1);
+    const events = bindingEvents(engine,pulse,{fromTick:Math.max(0,tick-phaseWindow)});
+    const arrival = events.at(-1), previous = events.at(-2);
+    const period = previous ? arrival.tick-previous.tick : null;
+    const lastArrival = arrival ? `T${arrival.tick}` : '—';
+    const measuredPeriod = period === null ? '—' : String(period);
+    if (output.textContent!==lastArrival) output.textContent = lastArrival;
+    if (periodOutput.textContent!==measuredPeriod) periodOutput.textContent = measuredPeriod;
+    clock.textContent = `T${tick}`;
+    phase.innerHTML = events.map(event=>`<i style="--phase:${100*(1-(tick-event.tick)/phaseWindow)}%"></i>`).join('');
+    const status = engine.halted ? t('环路停止','Loop stopped')
+      : period !== null ? t('周期来自最近两次抵达。','Period measured between the last two arrivals.')
+      : arrival ? t('等待下一次抵达。','Waiting for the next arrival.')
+      : t('等待第一次抵达。','Waiting for the first arrival.');
     if (result.textContent!==status) result.textContent = status;
-    trace.hidden = !arrival;
-    trace.setAttribute('aria-pressed',String(Boolean(evidence)));
-    run.textContent = running?t('暂停','Pause'):complete?t('重演','Replay'):t('继续','Resume');
+    run.textContent = running ? t('暂停','Pause')
+      : engine.halted ? t('重演','Replay') : engine.tick ? t('继续','Resume') : t('运行','Run');
   }
+
   function prepareBench() {
-    blueprint = tabletop(selectedTile,release.checked);
+    foley.silence();
+    blueprint = homeLoop(delay);
     engine = new Engine(blueprint,{trace:true,provenance:true});
-    evidence = null;
     running = false;
-    for (const button of root.querySelectorAll('[data-home-tile]')) {
-      button.setAttribute('aria-pressed',String(button.dataset.homeTile===selectedTile));
-    }
-  }
-  function recordBench() {
-    const index = engine.outputs.length-1;
-    evidence = index<0 ? null : outputAncestry(engine,'a',index,engine.outputs[index]);
-  }
-  function replayBench() {
-    prepareBench();
-    if (prefersReducedMotion()) {
-      engine.run(24);
-      recordBench();
-    } else {
-      running = true;
-      lastStep = performance.now();
+    for (const button of root.querySelectorAll('[data-home-delay]')) {
+      button.setAttribute('aria-pressed',String(Number(button.dataset.homeDelay)===delay));
     }
     updateReading();
     dirty = true;
   }
+
+  function advanceBench() {
+    const tick = engine.tick;
+    const before = engine.journal.at(-1)?.id ?? 0;
+    engine.step();
+    const events = [];
+    for (let i=engine.journal.length-1;i>=0 && engine.journal[i].id>before;i--) events.push(engine.journal[i]);
+    const arrivals = bindingEvents(engine,pulse,{fromTick:tick});
+    foley.consume({engine,events:events.reverse(),instrument:homeInstrument,arrivals});
+    if (engine.halted) running = false;
+    updateReading();
+    dirty = true;
+  }
+
+  function startBench() {
+    if (engine.halted) prepareBench();
+    foley.unlock();
+    running = true;
+    lastStep = performance.now();
+    updateReading();
+    dirty = true;
+  }
+
+  function stopBench() {
+    running = false;
+    foley.silence();
+    updateReading();
+    dirty = true;
+  }
+
   prepareBench();
-  engine.run(24);
-  recordBench();
-  updateReading();
-  for (const button of root.querySelectorAll('[data-home-tile]')) button.onclick = () => {
-    selectedTile = button.dataset.homeTile;
-    replayBench();
+  for (const button of root.querySelectorAll('[data-home-delay]')) button.onclick = () => {
+    const next = Number(button.dataset.homeDelay);
+    if (next === delay) return;
+    delay = next;
+    prepareBench();
+    startBench();
   };
-  cell.onclick = () => {
-    selectedTile = tiles[(tiles.indexOf(selectedTile)+1)%tiles.length];
-    replayBench();
-  };
-  release.onchange = replayBench;
   run.onclick = () => {
-    if (running) {
-      running = false;
-      updateReading();
-      dirty = true;
-    } else if (engine.idle() || engine.tick===0) replayBench();
-    else {
-      running = true;
-      lastStep = performance.now();
-      updateReading();
-    }
+    if (running) stopBench();
+    else startBench();
   };
   get('home-step').onclick = () => {
-    running = false;
-    if (engine.idle()) prepareBench();
-    engine.step();
-    if (engine.idle()) recordBench();
-    updateReading();
-    dirty = true;
+    stopBench();
+    if (engine.halted) prepareBench();
+    foley.unlock();
+    advanceBench();
   };
-  trace.onclick = () => {
-    if (evidence) evidence = null;
-    else recordBench();
-    updateReading();
-    dirty = true;
+  sound.onclick = () => {
+    muted = !muted;
+    sound.setAttribute('aria-pressed',String(!muted));
+    foley.setMuted(muted);
+    if (!muted) foley.unlock();
   };
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopBench();});
+  globalThis.addEventListener('pagehide',stopBench);
 
   function renderPlayList() {
     const progress = getProgress();
@@ -361,9 +363,8 @@ export function createHome(root,{language,getBlueprint,getProgress,getTheme,swit
   }
   get('home-theme').onclick = switchTheme;
   function pauseSurfaces() {
-    running = false;
+    stopBench();
     watching = false;
-    updateReading();
     showSpecimenReadout();
   }
   function show(next,focus,previous) {
@@ -402,21 +403,11 @@ export function createHome(root,{language,getBlueprint,getProgress,getTheme,swit
       const options = {theme:getTheme(),reducedMotion:prefersReducedMotion(),now};
       if (section==='home' && (dirty||running)) {
         if (running && now-lastStep>=1000/benchRate) {
-          engine.step();
           lastStep = now;
-          if (engine.idle()) {
-            running = false;
-            recordBench();
-          }
-          updateReading();
+          advanceBench();
         }
-        const camera = paintBoard(field,blueprint,engine,{...options,mode:'campaign',labels:true,
-          running,lastStepAt:lastStep,speed:benchRate,evidence,selected:room});
-        if (camera) {
-          cell.style.left = `${camera.x+(room.x+.5)*camera.scale}px`;
-          cell.style.top = `${camera.y+(room.y+.5)*camera.scale}px`;
-          cell.style.width = cell.style.height = `${camera.scale}px`;
-        }
+        paintBoard(field,blueprint,engine,{...options,mode:'campaign',labels:true,
+          running,lastStepAt:lastStep,speed:benchRate},true);
       }
       if (section==='play' && dirty) {
         paintBoard(playCanvas,playBlueprint,playEngine,{...options,labels:true,

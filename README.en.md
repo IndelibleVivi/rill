@@ -20,11 +20,9 @@ With **Python 3**, start the local site.
 npm run serve
 ```
 
-Swap the tile where the two routes meet. Merge combines 7 and 1 into 8, Reservoir releases the original 7, and Gate sends 7 to the side outlet. Turn off the release drop to see the data wait. **Step** advances the experiment one tick, and **Trace** follows the events behind an arrival. [English home](http://localhost:4173/en.html) · [中文首页](http://localhost:4173/)
+Run the eight-tile echo loop. Each capture adds a phase mark and sounds a ceramic note. Change the delay from 1 to 4 or 7 ticks and measure the time between two arrivals. The same loop plays periods of 7, 10 or 13 ticks. [English home](http://localhost:4173/en.html) · [中文首页](http://localhost:4173/)
 
-To investigate where the extra charge came from, choose **Open the case “The Weight of Permission”** below the readout. On your first visit, both machines start with the same inputs.
-
-- **Play** lays out six Campaign puzzles and five Late Testimony cases as routes. Select a station to see its starting grid and task, then open the workbench. Completed puzzles stay marked on the route.
+- **Play** lays out six Campaign puzzles and six Late Testimony cases as routes. Select a station to see its starting grid and task, then open the workbench. Completed puzzles stay marked on the route.
 - **Explore** lets you run or step through all five Masterworks. Every arrival leaves a mark on the time strip below the machine. Open a machine for its full controls, or start your own in Open Lab.
 
 Click **RILL** in the workbench to return to Home. The link beside the workbench title takes you back to the puzzle route or machine index. The browser address links to the current level or machine. The **ZH** control keeps you on the same entry, and both web languages share saved progress on the same origin.
@@ -39,6 +37,12 @@ Open **`dist/RILL-Studio-en.html`** to enter the workbench offline. It contains 
 4. Choose **Check Route** for the independent level tests. A successful sample run shows what happened for that input. Passing verification establishes the level's behavior across its test cases and opens the next puzzle.
 
 **A zero-charge drop is still a signal.** It moves, occupies a queue and can satisfy a rendezvous. No drop means an input has not arrived. The first level tests zero as well as positive charges.
+
+## Two equal sevens
+
+Open **The Weight of Lineage** in Late Testimony. Both grids deliver two sevens. Choose **Lineage**, then **Trace origins**, and inspect the emissions behind each arrival. **Observe to T** sets the execution horizon. A cursor of 22 includes events through T21. The two view sliders let you inspect a smaller section of the timeline.
+
+In Open Lab you can pin B, select any combination of value, tick and lineage, and probe for a counterexample. **Pack specimen** includes the two grids, inputs, horizon, phase and pitch bindings, plus your own title and notes. [Replayable Twin Sevens specimen](docs/examples/twin-sevens.experiment.json)
 
 ## Investigate a disagreement
 
@@ -60,7 +64,7 @@ Click the current mode or the top-left catalog control to browse its entries.
 | Mode | What it contains |
 | --- | --- |
 | **Campaign** | Six puzzles, from **The First Drop** through **It Finds Its Way Back**, introducing routes, copying, queues, carry, choices and feedback. |
-| **Late Testimony** | Five investigations into permission, crossings, delivery order and feedback periods. |
+| **Late Testimony** | Six investigations into permission, crossings, delivery order, feedback periods and lineage. |
 | **Masterworks** | **Selector Weave**, **Carry Loom**, **Ordered Rain**, **Three Tides** and **Remembering Path**: a selector, four-bit adder, sorting network, periodic loops and finite-state machine. |
 | **Open Lab** | Build freely, **Pin as B**, then compare the original and edited grids with identical inputs. |
 
