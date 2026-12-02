@@ -1,8 +1,8 @@
 # RILL — Quiet Architecture
 
-**2.8.0 · A playable 2D spatial programming studio** · [简体中文](README.md)
+**3.0.0 · A spatial programming instrument for comparing, tracing and hearing computation** · [简体中文](README.md)
 
-[Play in English](https://indeliblevivi.github.io/rill/en.html) · [Open the first investigation](https://indeliblevivi.github.io/rill/en.html#play/investigations/01-permission) · [中文试玩](https://indeliblevivi.github.io/rill/)
+The public site follows `main`. To play this checkout, use the local build below. [Play in English](https://indeliblevivi.github.io/rill/en.html) · [First investigation on the public site](https://indeliblevivi.github.io/rill/en.html#play/investigations/01-permission) · [中文试玩](https://indeliblevivi.github.io/rill/)
 
 A drop carrying `7` waits at `in`. Drag a route to `out`, run it, then click the arriving drop to see how it got there. In RILL, the program is the grid you build. Twelve kinds of tile route, copy, combine and delay drops carrying nonnegative integer charges. Queues and travel time determine when those drops meet.
 
@@ -114,6 +114,8 @@ python3 -m pip install playwright
 python3 -m playwright install chromium
 npm run test:browser
 ```
+
+Locally built standalone editions link to the accompanying `rill-source.zip`. Public GitHub builds pin the corresponding source link to the build commit. [3.0 refactor report](rill-v3-refactor-report.md)
 
 A fresh clone includes the tracked baseline locks under `reports/`. Verification and audit commands generate local reports there. The source download contains the two tracked locks. GitHub Pages deploys the contents of `dist/rill-web.zip` from a successful build on the public `main` branch. Historical measurements in the documentation retain their original version and test conditions.
 

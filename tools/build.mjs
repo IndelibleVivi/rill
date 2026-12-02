@@ -8,6 +8,7 @@ import { englishShell } from './english-shell.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = resolve(ROOT, 'dist');
+const { version } = JSON.parse(await readFile(resolve(ROOT, 'package.json'), 'utf8'));
 const literal = value => JSON.stringify(value).replaceAll('<', '\\u003c').replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029');
 
 async function walk(directory, prefix = '') {
@@ -99,7 +100,7 @@ for (const folder of ['blueprints', 'campaign', 'investigations']) {
 const workerRegistry = await moduleRegistry(['src/verify.mjs', 'src/investigations.mjs', 'src/divergence-probe.mjs']);
 const worker = `'use strict';\n${workerRegistry}\nconst __verification = __require('src/verify.mjs'); const __investigation = __require('src/investigations.mjs');\nself.onmessage = async function(event) {\n  const message = event.data || {};\n  try {\n    if (message.mode === 'probe') { self.postMessage({requestId: message.requestId, result: __require('src/divergence-probe.mjs').boundedProbe(message.experiment)}); return; }\n    if (message.mode !== 'master' && message.mode !== 'level' && message.mode !== 'investigation') throw new Error('Unknown verification mode');\n    const result = await (message.mode === 'investigation' ? __investigation.runInvestigation(message.id, message.blueprint) : message.mode === 'master' ? __verification.runMaster(message.id, message.blueprint, message.options || {}) : __verification.runLevel(message.id, message.blueprint, message.options || {}));\n    self.postMessage({requestId: message.requestId, result});\n  } catch(error) { self.postMessage({requestId: message.requestId, error: error && error.message ? error.message : String(error)}); }\n};\n`;
 const registry = await moduleRegistry(['src/app.mjs']);
-const bundle = `/* RILL — generated directly from source modules; run node tools/build.mjs */\n(()=>{\n'use strict';\nglobalThis.RILL_DATA = ${literal(data)};\nglobalThis.RILL_WORKER_SOURCE = ${literal(worker)};\n${registry}\n__require('src/app.mjs');\n})();\n`;
+const bundle = `/* RILL — generated directly from source modules; run node tools/build.mjs */\n(()=>{\n'use strict';\nglobalThis.RILL_VERSION = ${literal(version)};\nglobalThis.RILL_DATA = ${literal(data)};\nglobalThis.RILL_WORKER_SOURCE = ${literal(worker)};\n${registry}\n__require('src/app.mjs');\n})();\n`;
 const html = await readFile(resolve(ROOT, 'index.html'), 'utf8');
 const en = englishShell(html);
 const css = await readFile(resolve(ROOT, 'style.css'), 'utf8');
@@ -108,7 +109,7 @@ const publicRevision = process.env.GITHUB_REPOSITORY?.toLowerCase() === 'indelib
   ? process.env.GITHUB_SHA : undefined;
 const publicSource = /^[0-9a-f]{40}$/.test(publicRevision ?? '')
   ? `https://github.com/IndelibleVivi/rill/archive/${publicRevision}.zip`
-  : 'https://indeliblevivi.github.io/rill/rill-source.zip';
+  : 'rill-source.zip';
 await writeFile(resolve(DIST, 'bundle.js'), bundle);
 await writeFile(resolve(DIST, 'worker.js'), worker);
 await writeFile(resolve(DIST, 'index.html'), html);
@@ -130,8 +131,8 @@ ${license}-->
   if (!output.includes('<style>') || !output.includes('<script>')) throw new Error('Offline shell could not inline required resources');
   return output;
 }
-const offline = inlineShell(html, '离线版 · 无网络依赖', '完整对应源码（联网下载）');
-const offlineEn = inlineShell(en, 'Offline edition · No network required', 'Corresponding source (online download)');
+const offline = inlineShell(html, '离线版 · 无网络依赖', '对应源码 ZIP');
+const offlineEn = inlineShell(en, 'Offline edition · No network required', 'Corresponding source ZIP');
 await writeFile(resolve(DIST, 'RILL.html'), offline);
 await writeFile(resolve(DIST, 'RILL-Studio.html'), offline);
 await writeFile(resolve(DIST, 'RILL-Studio-en.html'), offlineEn);
@@ -163,7 +164,7 @@ await copyFile(resolve(ROOT, 'LICENSE'), resolve(DIST, 'LICENSE'));
 const sourceEntries = [];
 for (const file of await walk(ROOT)) {
   if (file.startsWith('dist/') || file.startsWith('node_modules/') || file.startsWith('artifacts/') || file.endsWith('.zip') || file.endsWith('.tar.gz') || file.endsWith('.png') || file.endsWith('.webm')) continue;
-  if (file.startsWith('tools/') || file.startsWith('tests/') || file.startsWith('src/') || file.startsWith('docs/') || freezeLocks.includes(file) || file.startsWith('blueprints/') || file.startsWith('campaign/') || file.startsWith('investigations/') || ['index.html', 'style.css', 'package.json', 'README.md', 'README.en.md', 'LICENSE', 'CONTRACT.md'].includes(file)) sourceEntries.push({ name: `rill/${file}`, bytes: await readFile(resolve(ROOT, file)) });
+  if (file.startsWith('tools/') || file.startsWith('tests/') || file.startsWith('src/') || file.startsWith('docs/') || freezeLocks.includes(file) || file.startsWith('blueprints/') || file.startsWith('campaign/') || file.startsWith('investigations/') || ['index.html', 'style.css', 'package.json', 'README.md', 'README.en.md', 'LICENSE', 'CONTRACT.md', 'rill-v3-refactor-report.md'].includes(file)) sourceEntries.push({ name: `rill/${file}`, bytes: await readFile(resolve(ROOT, file)) });
 }
 const repairSpec = '.kiro/specs/repair-specimen/requirements.md';
 await mkdir(dirname(resolve(DIST, repairSpec)), {recursive:true});
@@ -186,7 +187,7 @@ const webEntries = await Promise.all(webFiles.map(async name => ({
   bytes: await readFile(resolve(DIST, name)),
 })));
 await writeFile(resolve(DIST, 'rill-web.zip'), zip(webEntries));
-const manifest = { format: 'rill-build/1', edition:'Quiet Architecture', version:JSON.parse(await readFile(resolve(ROOT,'package.json'),'utf8')).version, blueprints: Object.keys(data).length, bundleBytes: Buffer.byteLength(bundle), offlineBytes: Buffer.byteLength(offline), archiveBytes: archive.length, sourceFiles: sourceEntries.length, dependencies: 0, entryPoints:{'zh-CN':{web:'index.html',offline:'RILL-Studio.html'},en:{web:'en.html',offline:'RILL-Studio-en.html'}} };
+const manifest = { format: 'rill-build/1', edition:'Quiet Architecture', version, blueprints: Object.keys(data).length, bundleBytes: Buffer.byteLength(bundle), offlineBytes: Buffer.byteLength(offline), archiveBytes: archive.length, sourceFiles: sourceEntries.length, dependencies: 0, entryPoints:{'zh-CN':{web:'index.html',offline:'RILL-Studio.html'},en:{web:'en.html',offline:'RILL-Studio-en.html'}} };
 await writeFile(resolve(DIST, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 console.log(JSON.stringify(manifest, null, 2));
 console.log(`Built ${relative(process.cwd(), DIST)}; open RILL-Studio.html or RILL-Studio-en.html directly, or serve dist/.`);

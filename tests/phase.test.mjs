@@ -135,3 +135,21 @@ test('the phase plate draws outside the grid clip and accepts an already measure
   assert.deepEqual(notes,[false]);
   assert.match(canvas.toSVG(),/>pulse0</);
 });
+
+test('projecting and scoring Three Tides leaves its entire replay frontier identical at every tick', () => {
+  const playing=traced(rhythm), silent=traced(rhythm);
+  const bindings=[{port:'pulse0',pitch:0},{x:5,y:8,pitch:3},{port:'pulse2',pitch:4}];
+  const instrument={enabled:true,bindings,pitchMode:'channel'};
+  let soundingTicks=0;
+  for(let tick=0;tick<350;tick++){
+    playing.step();
+    silent.step();
+    const phase=phaseReading(playing,null,bindings);
+    render(rhythm,playing,bindings,{phase});
+    const arrivals=bindings.flatMap(binding=>bindingEvents(playing,binding,{fromTick:tick}));
+    const notes=scoreStep({tick,events:playing.journal,arrivals,instrument});
+    if(notes.length)soundingTicks++;
+    assert.deepEqual(playing.exportState(),silent.exportState(),`presentation changed the frontier at T${tick}`);
+  }
+  assert.ok(soundingTicks>30);
+});

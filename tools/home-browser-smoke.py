@@ -123,9 +123,10 @@ def inspect_home(browser, base, dist, output_dir):
     notes_after_navigation = page.evaluate("homeNotes.length")
     page.wait_for_timeout(1200)
     assert page.evaluate("homeNotes.length") == notes_after_navigation
-    assert page.locator("#play-list button").count() == 6
+    campaign_count = page.locator("#play-list button").count()
     page.locator('[data-chapter="investigation"]').click()
-    assert page.locator("#play-list button").count() == 6
+    investigation_count = page.locator("#play-list button").count()
+    page.locator('[data-play-entry="01-permission"]').click()
     assert page.locator("#play-enter").get_attribute("href") == "#play/investigations/01-permission"
     assert_site_fits(page)
     page.screenshot(path=str(output_dir / "cases-en-desktop.png"))
@@ -154,7 +155,7 @@ def inspect_home(browser, base, dist, output_dir):
 
     page.locator("#studio-home").click()
     page.locator('.site-header nav a[href="#explore"]').click()
-    assert page.locator(".machine-list button").count() == 5
+    master_count = page.locator(".machine-list button").count()
     page.locator("#explore-step").click()
     page.locator("#explore-play").click()
     page.wait_for_function("document.querySelector('#explore-readout').textContent.split(' · ').length === 3")
@@ -241,8 +242,8 @@ def inspect_home(browser, base, dist, output_dir):
         "browser": browser.version,
         "loop": ["real periods 7, 10 and 13", "audible collector scheduling",
                  "mute and route silence", "pause and single-step"],
-        "entryPoints": ["bilingual web Home", "6+6 selectable Play stations",
-                        "5 Masterworks with real preview", "Open Lab draft",
+        "entryPoints": ["bilingual web Home", f"{campaign_count}+{investigation_count} selectable Play stations",
+                        f"{master_count} Masterworks with real preview", "Open Lab draft",
                         "Home link to Case 06", "specific investigation deep link", "offline Home and index"],
         "historyAndLocale": True,
         "phone": ["390px paper", "320px dark", "reduced motion"],

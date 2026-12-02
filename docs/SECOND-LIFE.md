@@ -1,5 +1,7 @@
 # RILL — The Second Life
 
+Historical design notes for the 2.x investigations. Current verification and Studio behavior are documented in the [English guide](../README.en.md).
+
 ## Chosen spine
 
 The second edition is **divergence archaeology**. A player changes an input experiment, observes two real executions, finds a separating witness, and repairs a physical grid. The same deterministic evidence powers the chapter, temporal debugging, and the visual treatment.

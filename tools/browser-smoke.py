@@ -160,7 +160,9 @@ def check_web(browser, base, viewport, locale, file, screenshots):
         page.go_back()
         check_view(page, locale, "#play-view")
         if viewport["width"] >= 1000:
-            check_public_case(page, locale, base, file, screenshots)
+            sample = page.request.get(f"{base}/docs/examples/twin-sevens.experiment.json")
+            assert sample.ok, sample.status
+            check_public_case(page, locale, f"{base}/{file}", sample.json(), screenshots)
             check_observation(page, locale, base, file, screenshots)
         else:
             page.goto(f"{base}/{file}#play/investigations/06-twin-sevens")
@@ -203,9 +205,9 @@ def download_json(page, selector):
     return json.loads(result.value.path().read_text())
 
 
-def check_public_case(page, locale, base, file, screenshots):
+def check_public_case(page, locale, url, example, screenshots=None):
     case_id = "06-twin-sevens"
-    page.goto(f"{base}/{file}#play/investigations/{case_id}")
+    page.goto(f"{url}#play/investigations/{case_id}")
     page.wait_for_function("(id) => RILL_INSPECT().id === id", arg=case_id)
     check_view(page, locale, "#app")
     contract = page.evaluate("RILL_INSPECT().contract")
@@ -264,7 +266,7 @@ def check_public_case(page, locale, base, file, screenshots):
     assert repair["blueprint"] != repair["reference"] and repair["inputs"]
     page.locator("#return-to-case").click()
 
-    page.goto(f"{base}/{file}#explore/lab")
+    page.goto(f"{url}#explore/lab")
     page.wait_for_function("RILL_INSPECT().mode === 'sketch' && RILL_INSPECT().cells === 0")
     page.locator("#pack-specimen").click()
     check_view(page, locale, "#modal")
@@ -273,12 +275,15 @@ def check_public_case(page, locale, base, file, screenshots):
     assert empty.get("reference") is None
     page.locator("#modal-close").click()
 
-    example = page.request.get(f"{base}/docs/examples/twin-sevens.experiment.json")
-    assert example.ok, example.status
-    import_text(page, locale, example.text())
+    import_text(page, locale, json.dumps(example))
     page.wait_for_function("RILL_INSPECT().mode === 'sketch' && RILL_INSPECT().reference")
     assert page.evaluate("RILL_INSPECT().comparison?.first?.reason") == "lineage"
 
+    page.locator("#instrument-settings summary").click()
+    page.locator("#instrument-settings [data-pitch]").first.select_option("3")
+    page.locator("#phase-view").click()
+    mapping = page.evaluate("RILL_INSPECT().instrument")
+    assert mapping["enabled"] and {"port": "out", "pitch": 3} in mapping["bindings"]
     page.locator("#pack-specimen").click()
     check_view(page, locale, "#modal")
     title = "相同数值，保留来处" if locale == "zh-CN" else "Equal values, recorded roots"
@@ -287,11 +292,13 @@ def check_public_case(page, locale, base, file, screenshots):
     page.locator("#specimen-note").fill(note)
     specimen = download_json(page, "#download-specimen")
     assert (specimen["title"], specimen["note"]) == (title, note)
+    assert specimen["instrument"] == mapping
     for key in ("blueprint", "reference", "inputs", "comparison", "horizon"):
-        assert specimen[key] == example.json()[key], key
+        assert specimen[key] == example[key], key
     page.locator("#modal-close").click()
     import_text(page, locale, json.dumps(specimen))
     expect(page.locator("#work-name")).to_have_text(title)
+    assert page.evaluate("RILL_INSPECT().instrument") == mapping
     assert page.evaluate("RILL_INSPECT().comparison?.first?.reason") == "lineage"
 
 
@@ -415,23 +422,23 @@ def check_forensics(page, dist, locale):
         {"x": 2, "y": 2, "type": "sink", "dir": 0, "label": "out"},
     ]
     blueprint = {"format": "rill/1", "width": 6, "height": 6, "cells": cells, "seeds": []}
-    reference = {**blueprint, "cells": [cells[0], {**cells[1], "type": "hold"}, cells[2]]}
+    held = {**blueprint, "cells": [cells[0], {**cells[1], "type": "hold"}, cells[2]]}
     import_experiment(
-        page, locale, "Zero arrives or waits", blueprint, reference,
+        page, locale, "Zero arrives or waits", held, blueprint,
         [{"port": "data", "value": 0, "at": 0}], 12,
     )
     page.wait_for_function("RILL_INSPECT().comparison.first?.reason === 'silent-divergence'")
     state = page.evaluate("RILL_INSPECT()")
     first = state["comparison"]["first"]
     assert first["tick"] == first["observedAt"] == 2
-    assert first["left"]["value"] == 0 and first["right"] is None
+    assert first["right"]["value"] == 0 and first["left"] is None
     assert state["forensicMarks"]["blockedCells"] == [
         {"x": 1, "y": 2, "type": "hold", "tick": 2,
-         "waitingSides": [2], "missingSides": [3], "branch": "b"}
+         "waitingSides": [2], "missingSides": [3], "branch": "a"}
     ]
     page.locator("#jump-divergence").click()
-    expect(page.locator("#divergence-a strong")).to_have_text("0")
-    expect(page.locator("#divergence-b")).to_be_disabled()
+    expect(page.locator("#divergence-b strong")).to_have_text("0")
+    expect(page.locator("#divergence-a")).to_be_disabled()
     check_view(page, locale, "#app")
 
 
@@ -581,7 +588,8 @@ def check_rhythm(page, locale, url, mobile):
 
 def check_offline(browser, dist, viewport, mobile, locale, file):
     url = (dist / file).as_uri()
-    for scenario in ("forensics", "rhythm"):
+    version = json.loads((dist / "build-manifest.json").read_text())["version"]
+    for scenario in ("forensics", "rhythm", "lineage-case"):
         context = browser.new_context(viewport=viewport, offline=True, reduced_motion="reduce")
         try:
             page, errors = new_page(context, (url, "blob:", "data:"))
@@ -589,8 +597,12 @@ def check_offline(browser, dist, viewport, mobile, locale, file):
                 page.goto(url)
                 check_workbench(page, locale)
                 check_forensics(page, dist, locale)
-            else:
+            elif scenario == "rhythm":
                 check_rhythm(page, locale, url, mobile)
+            else:
+                example = json.loads((dist / "docs/examples/twin-sevens.experiment.json").read_text())
+                check_public_case(page, locale, url, example)
+            assert page.evaluate("RILL_INSPECT().studio.version") == version
         except Exception as error:
             if errors:
                 raise AssertionError("\n".join(errors)) from error
@@ -629,7 +641,7 @@ def main():
                         check_web(browser, base, viewport, locale, web, args.screenshots)
                         print(f"PASS {locale} web {viewport['width']}px", flush=True)
                     check_offline(browser, dist, desktop, mobile, locale, offline)
-                    print(f"PASS {locale} offline {offline} (workbench, forensics and rhythm)", flush=True)
+                    print(f"PASS {locale} offline {offline} (workbench, forensics, rhythm and lineage repair)", flush=True)
         finally:
             server.shutdown()
             thread.join()

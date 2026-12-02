@@ -1,12 +1,12 @@
 {
   "name": "rill-spatial-medium",
-  "version": "2.8.0",
+  "version": "3.0.0",
   "private": true,
   "license": "GPL-3.0-only",
   "homepage": "https://indeliblevivi.github.io/rill/",
   "repository": "github:IndelibleVivi/rill",
   "type": "module",
-  "description": "RILL — Quiet Architecture: direct spatial construction, real droplet physics and a quiet drafting studio.",
+  "description": "RILL — a deterministic spatial programming instrument for differential observation, phase and computational sound.",
   "scripts": {
     "build": "node tools/build.mjs",
     "blueprints": "node tools/build-blueprints.mjs",

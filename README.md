@@ -2,9 +2,9 @@
 
 [English](README.en.md)
 
-**2.8.0 · 一张安静的制图台，一门可以伸手搭建的空间语言。**
+**3.0.0 · 可搭建、可追溯、可聆听的时空差分仪器。**
 
-[中文试玩](https://indeliblevivi.github.io/rill/) · [直接打开首案《许可的重量》](https://indeliblevivi.github.io/rill/#play/investigations/01-permission) · [Play in English](https://indeliblevivi.github.io/rill/en.html)
+公开站跟随 `main` 分支。体验当前分支可使用下方的本地构建。[中文试玩](https://indeliblevivi.github.io/rill/) · [公开站首案《许可的重量》](https://indeliblevivi.github.io/rill/#play/investigations/01-permission) · [Play in English](https://indeliblevivi.github.io/rill/en.html)
 
 RILL 的程序是一张网格。每滴珠滴携带一个非负整数，沿导轨移动，遇到不同的材料就会等待、复制、合流、分岔或回返。你画出的线路决定一滴何时抵达，以及抵达时还带着什么值。点击输出，可以沿着实际发生过的事件追到它的来处。
 
@@ -105,6 +105,8 @@ node tools/verify-investigations.mjs --case 03-overtake --blueprint my-repair.js
 ```
 
 `dist/`、常规 `reports/` 与截图都是本机构建或验证的输出。冻结基线随仓库提供。浏览器结果和早期版本记录的查找方式见 [Quiet Architecture 的验证章节](docs/QUIET-ARCHITECTURE.md#验证与证据边界)。
+
+本机构建的离线 HTML 通过同目录的 `rill-source.zip` 提供源码。公开 GitHub 构建将源码链接固定到该次提交。分阶段改动与实测结果见[3.0 重构报告](rill-v3-refactor-report.md)。
 
 公开分支 `main` 构建通过后，GitHub Pages 部署 `dist/rill-web.zip` 中的文件。网站的源码下载包包含两份受 Git 跟踪的冻结基线。
 

@@ -6,8 +6,9 @@
 
 ```bash
 npm test
-npm run verify
+npm run verify:all
 npm run build
+npm run verify:build
 ```
 
 `npm test` 运行原语与独立对抗测试。`npm run verify` 从 `blueprints/` 逐张读入五张大师蓝图与备用 parity 状态机，从 `campaign/` 读入六张参考解，然后调用 `src/verify.mjs` 的可信验收逻辑。CLI 不把预期答案注入物理引擎。验收完成后生成 `reports/verification.json` 与 `reports/verification.md`，其中有本次用例计数、失败细节、时钟预算、几何基准、源码与输入蓝图的 SHA-256。
@@ -16,6 +17,8 @@ npm run build
 node tools/verify.mjs --machine adder --blueprint my-adder.json
 node tools/verify.mjs --level 04-carry --blueprint my-solution.json
 ```
+
+`verify:all` 还对六份调查运行独立验收、故障机与参考机的实际重演、有限域反例搜索及对抗替代物检查。第六案从输入 FIFO 推导应有的来源配对。浏览器回归直接在中英文离线 HTML 中查证首次谱系分歧、修改延迟、验证修复并重开标本。[调查合同](INVESTIGATIONS.md) · [浏览器与构建验证](QUIET-VERIFICATION.md)
 
 单独验收时请保留对应契约的入口与出口。验收失败返回进程退出码 1；参数错误返回 2。`--quick` 只用于开发检查，不能代替全量报告。
 

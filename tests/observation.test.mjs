@@ -70,15 +70,21 @@ test('equal empty output arrays cannot hide an actual physical fault', () => {
 
 test('three-cell starvation makes a missing output definite when no release is scheduled', () => {
   const cells=[cell(0,2,'source',0,{label:'data'}),cell(1,2,'track'),cell(2,2,'sink',0,{label:'out'})];
-  const a=new Engine(board(cells)), b=new Engine(board(cells.map(c=>c.x===1&&c.y===2?{...c,type:'hold'}:c)));
-  for(const e of [a,b])e.schedule('data',7,0).run(12);
-  assert.equal(a.idle(),true);assert.equal(b.idle(),true);
-  assert.equal(b.snapshot().pending,0);assert.equal(b.snapshot().waiting,1);
-  const result=observePair(a,b,{timing:'sequence',ports:['out']});
-  assert.equal(result.equal,false);assert.equal(result.pending,false);assert.equal(result.blocked,false);
-  assert.equal(result.reason,'silent-divergence');
-  assert.equal(result.first.reason,'silent-divergence');
-  assert.deepEqual(result.first.blockedCells.map(({ x, y, type }) => ({ x, y, type })), [{ x: 1, y: 2, type: 'hold' }]);
+  const track=new Engine(board(cells));
+  const hold=new Engine(board(cells.map(c=>c.type==='track'?{...c,type:'hold'}:c)));
+  for(const e of [hold,track])e.schedule('data',0,0).run(2);
+  assert.equal(hold.quiescence().quiescent,true);
+  assert.equal(hold.snapshot().waiting,1);
+  assert.deepEqual(track.outputs,[]);
+  hold.step();track.step();
+  assert.deepEqual(track.outputs,[{port:'out',value:0,tick:2}]);
+  for(const machines of [[hold,track],[track,hold]]){
+    const result=observePair(...machines,{timing:'sequence',ports:['out']});
+    assert.equal(result.equal,false);assert.equal(result.pending,false);assert.equal(result.blocked,false);
+    assert.equal(result.reason,'silent-divergence');
+    assert.equal(result.first.tick,2);assert.equal(result.first.observedAt,2);
+    assert.deepEqual(result.first.blockedCells.map(({x,y,type})=>({x,y,type})),[{x:1,y:2,type:'hold'}]);
+  }
 });
 
 test('an earlier tentative missing output cannot mask a later definite value mismatch', () => {

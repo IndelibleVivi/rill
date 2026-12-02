@@ -13,6 +13,7 @@ const manifest = JSON.parse(manifestJSON);
 assert.equal(manifest.version, JSON.parse(packageJSON).version, 'Build version differs from package.json');
 assert.equal(manifest.bundleBytes, Buffer.byteLength(bundle), 'Bundle size differs from the manifest');
 assert.ok(css.trim(), 'Empty built stylesheet');
+assert.ok(bundle.includes(`globalThis.RILL_VERSION = ${JSON.stringify(manifest.version)};`), 'Runtime and manifest versions differ');
 new Script(bundle, { filename: 'dist/bundle.js' });
 new Script(worker, { filename: 'dist/worker.js' });
 
