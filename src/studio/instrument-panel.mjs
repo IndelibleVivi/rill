@@ -1,6 +1,7 @@
 import { t } from './locale.mjs';
 
 const targetKey = target => target.port !== undefined ? 'port:' + target.port : `cell:${target.x},${target.y}`;
+const NOTES = ['A','B','C♯','E','F♯'];
 
 export function availableTargets(blueprint, reference, probes) {
   const targets = new Map();
@@ -12,10 +13,22 @@ export function availableTargets(blueprint, reference, probes) {
 }
 
 export function reconcileInstrument(saved, targets) {
-  const available = new Set(targets.map(targetKey));
-  let bindings = (saved?.bindings ?? []).filter(binding => available.has(targetKey(binding))).slice(0,3);
-  if (!bindings.length) bindings = targets.slice(0,3).map((target,pitch) => ({...target,pitch}));
-  return {enabled: Boolean(saved?.enabled && bindings.length), bindings, pitchMode: saved?.pitchMode === 'value' ? 'value' : 'channel'};
+  const available = new Map(targets.map(target => [targetKey(target),target]));
+  const bindings = [];
+  for (const binding of Array.isArray(saved?.bindings) ? saved.bindings : []) {
+    if (!binding || bindings.length === 3) continue;
+    const key = targetKey(binding), target = available.get(key);
+    if (!target) continue;
+    const pitch = Number.isInteger(binding.pitch) && NOTES[binding.pitch] ? binding.pitch : bindings.length;
+    bindings.push({...target,pitch});
+    available.delete(key);
+  }
+  if (!bindings.length) bindings.push(...targets.slice(0,3).map((target,pitch) => ({...target,pitch})));
+  return {
+    enabled: Boolean(bindings.length && (saved?.enabled ?? true)),
+    bindings,
+    pitchMode: saved?.pitchMode === 'value' ? 'value' : 'channel',
+  };
 }
 
 export function renderInstrumentSettings(panel, instrument, targets, onChange) {
@@ -53,7 +66,7 @@ export function renderInstrumentSettings(panel, instrument, targets, onChange) {
     const pitch = document.createElement('select');
     pitch.dataset.pitch = index;
     pitch.setAttribute('aria-label',t(`声部 ${index+1} · 音高`,`Voice ${index+1} · pitch`));
-    ['A','B','C♯','E','F♯'].forEach((note,degree) => pitch.add(new Option(note,String(degree))));
+    NOTES.forEach((note,degree) => pitch.add(new Option(note,String(degree))));
     pitch.value = String(binding?.pitch ?? index);
     pitch.disabled = !binding || instrument.pitchMode === 'value';
     pitch.onchange = () => onChange({...instrument, bindings:bindings.map((item,i) => i === index ? {...item,pitch:Number(pitch.value)} : item)});

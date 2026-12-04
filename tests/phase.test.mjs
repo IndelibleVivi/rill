@@ -53,12 +53,25 @@ test('ongoing 17T and 19T streams drift and reunite on one actual phase clock', 
   a.run(228);b.run(228);
   const [reunion]=phaseReading(a,b,bindings);
   assert.deepEqual([reunion.a.latest.tick,reunion.b.latest.tick,reunion.phaseDelta,reunion.period],[328,328,0,17]);
-  const {svg}=render(rhythm,a,bindings,{referenceEngine:b});
+  const {svg,info}=render(rhythm,a,bindings,{referenceEngine:b});
   assert.match(svg,/>A 17T @T328</);
   assert.match(svg,/>B 19T @T328</);
   assert.match(svg,/>Δ 0T</);
-  assert.match(svg,/d="M485 215\.12 A4 4 [^"]+"[^>]+fill="#9e3528"/);
-  assert.match(svg,/d="M481 205\.87 L485\.25 210\.12 L481 214\.37 L476\.75 210\.12 Z"[^>]+stroke="#345e82"/);
+  const latest=info.phase.points.filter(point=>point.latest);
+  assert.deepEqual(latest.map(({side,tick,phaseTick,angle})=>[side,tick,phaseTick,angle]),
+    [['a',328,0,-Math.PI/2],['b',328,0,-Math.PI/2]]);
+  const {dial}=info.phase, [left,right]=latest, markerRadius=Math.max(1.4,Math.min(3.6,dial.diameter*.015));
+  assert.equal(left.x,dial.x);
+  assert.equal(right.x,dial.x);
+  assert.ok(right.y<left.y && left.y<dial.y);
+  assert.equal(info.phase.sectors[0].phaseTicks,0);
+  const rounded=value=>+value.toFixed(4);
+  const paths=svg.match(/<path [^>]+/g);
+  assert.ok(paths.some(path=>path.includes(`d="M${rounded(left.x+markerRadius)} ${rounded(left.y)} A${markerRadius} `)&&path.includes('fill="#9e3528"')));
+  assert.ok(paths.some(path=>path.includes(`d="M${rounded(right.x)} ${rounded(right.y-markerRadius)} L${rounded(right.x+markerRadius)} ${rounded(right.y)}`)&&path.includes('stroke="#345e82"')));
+  const driftPhase=render(rhythm,traced(rhythm).run(101),bindings,{referenceEngine:traced(slow).run(101)}).info.phase;
+  assert.equal(driftPhase.sectors[0].phaseTicks,7);
+  assert.notEqual(...driftPhase.points.filter(point=>point.latest).map(point=>point.angle));
 });
 
 test('arbitrary named collector and probe first events use executed clocks and show mixed intervals', () => {

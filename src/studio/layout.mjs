@@ -1,4 +1,5 @@
-const FIT_OBSTACLES = new Set(['brand','navigation','utilities','title','case-card','transport','chronograph','materials','editing']);
+const HEADER_ISLANDS = ['masthead','brand','navigation','utilities','stage-switch','stage-status','observation-controls','comparison-contract'];
+const FIT_OBSTACLES = new Set([...HEADER_ISLANDS,'title','case-card','transport','chronograph','materials','editing']);
 
 export function measureStudioLayout(field) {
   const fieldRect = field.getBoundingClientRect();
@@ -17,12 +18,22 @@ export function measureStudioLayout(field) {
 
 export function studioPlate({width,height,islands}) {
   const compact=width<=700, edge=compact?10:width<=999?12:20;
-  const {brand,navigation,utilities,title,transport,chronograph,materials,editing}=islands;
-  const top=Math.max(...[brand,navigation,utilities,compact&&title].filter(Boolean).map(r=>r.y+r.height),0)+12;
-  const bottom=Math.min(...[transport,chronograph,materials,editing].filter(Boolean).map(r=>r.y),height-edge)-12;
-  const x=compact?edge:edge+(title?.width||0)+18;
-  const plate={x,y:top,width:width-x-edge,height:bottom-top};
+  const top=Math.max(...[...HEADER_ISLANDS,'title'].map(name=>islands[name]).filter(Boolean).map(r=>r.y+r.height),0)+12;
+  const bottom=Math.min(...['transport','chronograph','materials','editing'].map(name=>islands[name]).filter(Boolean).map(r=>r.y),height-edge)-12;
+  const plate={x:edge,y:top,width:width-edge*2,height:bottom-top};
   return plate.width>=140&&plate.height>=90?plate:null;
+}
+
+/** The phase instrument keeps a separate right-hand plate, including at compact widths. */
+export function splitStudioPlate(sheet, phaseEnabled) {
+  if (!sheet || !phaseEnabled) return {plate:sheet,phaseRect:null};
+  const gap=sheet.width<520?8:14;
+  const compact=sheet.width<720,minimum=compact?166:236;
+  const preferred=Math.max(minimum,Math.min(258,Math.round(sheet.width*.255)));
+  const width=Math.min(preferred,Math.floor((sheet.width-gap)*.49));
+  const height=Math.min(sheet.height,compact?238:336);
+  const plate={...sheet,width:sheet.width-width-gap};
+  return {plate,phaseRect:{x:plate.x+plate.width+gap,y:Math.round(sheet.y+(sheet.height-height)/2),width,height}};
 }
 
 export function occupiedBounds(blueprint, extraCells = []) {
@@ -37,19 +48,23 @@ export function occupiedBounds(blueprint, extraCells = []) {
 }
 
 /** Select the largest usable scale, then prefer the roomier of equal-scale rectangles. */
-export function fitStudio(blueprint, {width,height,islands}, extraCells = []) {
+export function fitStudio(blueprint, {width,height,islands}, extraCells = [], {plate,phaseRect,stage=false} = {}) {
   const bounds = occupiedBounds(blueprint,extraCells);
-  const boardW = bounds.maxX-bounds.minX+3, boardH = bounds.maxY-bounds.minY+3;
-  const inset = 14, gap = 10, right = width-inset, bottom = height-inset;
-  const obstacles = Object.values(islands).map(r=>({
-    left:Math.max(inset,r.x-gap), right:Math.min(right,r.x+r.width+gap),
-    top:Math.max(inset,r.y-gap), bottom:Math.min(bottom,r.y+r.height+gap),
+  const frame=plate??{x:0,y:0,width,height};
+  const boardW=bounds.maxX-bounds.minX+(stage?4.10:3), boardH=bounds.maxY-bounds.minY+(stage?4.45:3);
+  const inset=Math.min(14,frame.width*.035,frame.height*.10),gap=10;
+  const leftEdge=frame.x+inset, topEdge=frame.y+inset, right=frame.x+frame.width-inset, bottom=frame.y+frame.height-inset;
+  const allObstacles=plate?[]:Object.values(islands);
+  if (phaseRect) allObstacles.push(phaseRect);
+  const obstacles = allObstacles.map(r=>({
+    left:Math.max(leftEdge,r.x-gap), right:Math.min(right,r.x+r.width+gap),
+    top:Math.max(topEdge,r.y-gap), bottom:Math.min(bottom,r.y+r.height+gap),
   })).filter(r=>r.left<r.right&&r.top<r.bottom).sort((a,b)=>a.top-b.top);
-  const edges = [...new Set([inset,right,...obstacles.flatMap(r=>[r.left,r.right])])].sort((a,b)=>a-b);
+  const edges = [...new Set([leftEdge,right,...obstacles.flatMap(r=>[r.left,r.right])])].sort((a,b)=>a-b);
   let best;
   function consider(left,top,w,h) {
     if (w <= 0 || h <= 0) return;
-    const scale = Math.min(46,w/boardW,h/boardH);
+    const scale = Math.min(stage?64:46,w/boardW,h/boardH);
     const area = w*h;
     if (!best || scale>best.scale || scale===best.scale&&area>best.area) {
       best = {scale,area,scene:{x:left,y:top,width:w,height:h}};
@@ -58,7 +73,7 @@ export function fitStudio(blueprint, {width,height,islands}, extraCells = []) {
   // Rectangle edges can only grow until they meet the field edge or an island.
   for (let i=0;i<edges.length-1;i++) for (let j=i+1;j<edges.length;j++) {
     const left=edges[i], rightEdge=edges[j];
-    let top=inset;
+    let top=topEdge;
     for (const obstacle of obstacles) {
       if (obstacle.right<=left || obstacle.left>=rightEdge) continue;
       consider(left,top,rightEdge-left,obstacle.top-top);
@@ -66,8 +81,8 @@ export function fitStudio(blueprint, {width,height,islands}, extraCells = []) {
     }
     consider(left,top,rightEdge-left,bottom-top);
   }
-  const scene = best?.scene || {x:0,y:0,width,height};
-  const scale = best?.scale || Math.min(width/boardW,height/boardH);
+  const scene = best?.scene || frame;
+  const scale = best?.scale || Math.min(scene.width/boardW,scene.height/boardH);
   return {scene,camera:{
     scale,
     x:scene.x+scene.width/2-(bounds.minX+bounds.maxX+1)*scale/2,

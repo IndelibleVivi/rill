@@ -1,10 +1,10 @@
 # RILL — Quiet Architecture
 
-**3.0.0 · A spatial programming instrument for comparing, tracing and hearing computation** · [简体中文](README.md)
+**3.1.0 · Living Instrument Stage** · [简体中文](README.md)
 
 The public site follows `main`. To play this checkout, use the local build below. [Play in English](https://indeliblevivi.github.io/rill/en.html) · [First investigation on the public site](https://indeliblevivi.github.io/rill/en.html#play/investigations/01-permission) · [中文试玩](https://indeliblevivi.github.io/rill/)
 
-A drop carrying `7` waits at `in`. Drag a route to `out`, run it, then click the arriving drop to see how it got there. In RILL, the program is the grid you build. Twelve kinds of tile route, copy, combine and delay drops carrying nonnegative integer charges. Queues and travel time determine when those drops meet.
+Two sevens reach the same outlet at the same times. Follow their traces back to the inlet and one machine has let the second drop overtake the first. In RILL, the program is the grid you build. Twelve kinds of tile route, copy, combine and delay drops carrying nonnegative integers.
 
 From a fresh source checkout, use **Node.js 20 or later** to build the studio. The build uses Node’s standard library.
 
@@ -12,26 +12,19 @@ From a fresh source checkout, use **Node.js 20 or later** to build the studio. T
 npm run build
 ```
 
-## Start from Home
+## Open the instrument stage
 
-With **Python 3**, start the local site.
+Run `npm run serve` with Python 3, or double-click `dist/RILL-Studio-en.html` or `dist/RILL-Studio.html`. Each opens on Twin Sevens. A’s first seven is `data#1`, B’s is `data#0`. Both reach the outlet at T22. The playhead comes to rest at T28 with the evidence on the grid. [English stage](http://localhost:4173/en.html) · [中文仪器台](http://localhost:4173/)
 
-```sh
-npm run serve
-```
+- **Twin Sevens** — Drag a delay up or down, roll the wheel over it, or select it and press ↑ or ↓. Each change replays the grid to the same cursor. When the drops arrive in the same order, the stage reads **Lineage Synced**.
+- **Three Tides** — Three feedback loops drive 33 tiles at intervals of 11, 13 and 17 ticks. Scrub a delay while the machine plays and watch the marks and chords move on the polar dial. This instrument loops continuously.
+- **Silent Starvation** — A’s Reservoir waits for a release. B already delivered zero at T2. Click the blocked tile and select Track to compare the repaired pair at the same instant.
 
-Run the eight-tile echo loop. Each capture adds a phase mark and sounds a ceramic note. Change the delay from 1 to 4 or 7 ticks and measure the time between two arrivals. The same loop plays periods of 7, 10 or 13 ticks. [English home](http://localhost:4173/en.html) · [中文首页](http://localhost:4173/)
-
-- **Play** lays out six Campaign puzzles and six Late Testimony cases as routes. Select a station to see its starting grid and task, then open the workbench. Completed puzzles stay marked on the route.
-- **Explore** lets you run or step through all five Masterworks. Every arrival leaves a mark on the time strip below the machine. Open a machine for its full controls, or start your own in Open Lab.
-
-Click **RILL** in the workbench to return to Home. The link beside the workbench title takes you back to the puzzle route or machine index. The browser address links to the current level or machine. The **ZH** control keeps you on the same entry, and both web languages share saved progress on the same origin.
-
-Open **`dist/RILL-Studio-en.html`** to enter the workbench offline. It contains Home, the studio, all bundled machines and the verification worker. Use a RILLX1 specimen to move an experiment between offline files or browsers.
+Switching instruments loads the original demonstration. Choose **Archive → Save current experiment** to take your edits away as a RILLX1 specimen. The other modes keep browser drafts and progress. Use the top navigation for the six Campaign puzzles, six investigations, five Masterworks or Open Lab. The menu lists entries in each collection. **Notes** opens the task, inputs and evidence. Language links preserve the route when the two offline files are kept together.
 
 ## Follow the first drop
 
-1. Go to **Play → Campaign**, select the first station and choose **Open workbench**. Track is selected and the inlet reads `7 · Ready`. Drag from `in` to `out`, following the dashed route. Corners and arrows become ordinary grid tiles. Right-drag erases, and one stroke is one undo action.
+1. Select **Campaign** in the top navigation. Track is selected and the inlet reads `7 · Ready`. Drag from `in` to `out`, following the dashed route. Corners and arrows become ordinary grid tiles. Right-drag erases, and one stroke is one undo action.
 2. Choose **Try Run**. The Chronograph records the arrival or stop, with a link that locates a break on the grid. Following the dashed route delivers `out = 7` at **T21**. Other valid routes can take different amounts of time.
 3. Click the output reading or **Trace this drop** to show its recorded route. Rewind to before arrival and that reading and trace disappear.
 4. Choose **Check Route** for the independent level tests. A successful sample run shows what happened for that input. Passing verification establishes the level's behavior across its test cases and opens the next puzzle.
@@ -78,7 +71,7 @@ The **Archive** exports a `RILL1` blueprint containing the spatial structure, or
 
 Foreground drops, queues, output readings and causal paths come from actual engine state and events. Animation interpolates existing flights without advancing the computation. Earlier events can fall outside the retained log, and an incomplete trace is identified as such. A comparison describes the chosen inputs and observation window. A bounded search finding no witness establishes only that none was found in its stated search domain.
 
-Open **Phase & sound**, then use **Voice mapping** to select up to three collectors or cell probes. A and B share a phase clock measured from actual arrivals. Choose a pitch per voice or map each charge modulo five. Stepping a real event sounds it after a user gesture. Switch the instrument off to hide the dial and mute all voices at the current cursor.
+The **Phase** control opens the polar dial. Use **Voices** to bind up to three collectors or cell probes. A and B share a phase clock measured from actual arrivals. Choose a pitch per voice or map each charge modulo five. Stepping a real event sounds it after a user gesture. Use **Sound ♪** to mute the instrument independently of the dial. Expand the bottom rail to inspect all Chronograph lanes.
 
 RILL uses invented discrete dynamics. Active copying and fixed-charge tiles mean it makes no claim of global fluid mass conservation. The finite grid and safe-integer implementation have resource bounds. The finite-state machine demonstrates compiled transitions, without claiming Turing completeness for the studio.
 
@@ -113,6 +106,7 @@ Run the bilingual browser smoke test with Python Playwright and its Chromium bro
 python3 -m pip install playwright
 python3 -m playwright install chromium
 npm run test:browser
+python3 tools/v31-visual-audit.py
 ```
 
 Locally built standalone editions link to the accompanying `rill-source.zip`. Public GitHub builds pin the corresponding source link to the build commit. [3.0 refactor report](rill-v3-refactor-report.md)

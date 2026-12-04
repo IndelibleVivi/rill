@@ -115,9 +115,8 @@ await writeFile(resolve(DIST, 'worker.js'), worker);
 await writeFile(resolve(DIST, 'index.html'), html);
 await writeFile(resolve(DIST, 'en.html'), en);
 await writeFile(resolve(DIST, 'style.css'), css);
-function inlineShell(shell, offlineLabel, sourceLabel) {
+function inlineShell(shell, languagePath, offlineLabel, sourceLabel) {
   const output = shell
-    .replace('data-entry="home"', 'data-entry="studio"')
     .replace(/<\/head>/i, () => `<!--
 RILL is distributed under GPL-3.0-only.
 Corresponding source: ${publicSource}
@@ -126,13 +125,13 @@ ${license}-->
 </head>`)
     .replace(/<link\s+rel=["']stylesheet["']\s+href=["']style\.css["']\s*\/?>/i, () => `<style>\n${css.replaceAll('</style', '<\\/style')}\n</style>`)
     .replace(/<script\s+src=["']bundle\.js["']\s*>\s*<\/script>/i, () => `<script>\n${bundle.replaceAll('</script', '<\\/script')}\n</script>`)
-    .replace(/<a\b[^>]*\bid="language-link"[^>]*>[\s\S]*?<\/a>/i, '')
+    .replace(/(<a\b[^>]*\bid="language-link"[^>]*\bhref=")[^"]+/i, (_match, prefix) => prefix + languagePath)
     .replace(/<a\b[^>]*\bid="source-link"[^>]*>[\s\S]*?<\/a>/i, `<span class="source-link">${offlineLabel} · GPL-3.0-only</span><a class="source-link" id="source-link" href="${publicSource}">${sourceLabel}</a>`);
   if (!output.includes('<style>') || !output.includes('<script>')) throw new Error('Offline shell could not inline required resources');
   return output;
 }
-const offline = inlineShell(html, '离线版 · 无网络依赖', '对应源码 ZIP');
-const offlineEn = inlineShell(en, 'Offline edition · No network required', 'Corresponding source ZIP');
+const offline = inlineShell(html, 'RILL-Studio-en.html', '离线版 · 无网络依赖', '对应源码 ZIP');
+const offlineEn = inlineShell(en, 'RILL-Studio.html', 'Offline edition · No network required', 'Corresponding source ZIP');
 await writeFile(resolve(DIST, 'RILL.html'), offline);
 await writeFile(resolve(DIST, 'RILL-Studio.html'), offline);
 await writeFile(resolve(DIST, 'RILL-Studio-en.html'), offlineEn);

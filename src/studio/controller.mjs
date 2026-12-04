@@ -1,10 +1,10 @@
-import { materialInfo, canUseProbe } from './materials.mjs';
+import { materialInfo, canUseProbe, glyph } from './materials.mjs';
 import { entryText, errorText, isEnglish, t } from './locale.mjs';
 import { createPanels, escapeHTML } from './panels.mjs';
 import { createDialogs } from './dialogs.mjs';
 import { renderField } from './renderer.mjs';
 import { createFoley } from './foley.mjs';
-import { measureStudioLayout, studioPlate, fitStudio } from './layout.mjs';
+import { measureStudioLayout, studioPlate, splitStudioPlate, fitStudio } from './layout.mjs';
 import { createChronograph } from './chronograph.mjs';
 import { createStroke } from './strokes.mjs';
 import { bindingEvents, phaseReading } from './phase.mjs';
@@ -13,6 +13,7 @@ import { campaignTrial } from './trial.mjs';
 import { forensicMarks, outputIndexAtOrdinal, outputAncestry, traceOperation, witnessHorizon } from './evidence.mjs';
 import { createHome } from './home.mjs';
 import { readStudioRoute, workbenchLink } from './routes.mjs';
+import { STAGE_INSTRUMENTS } from './stage.mjs';
 import { Engine, TYPES, DIRS, metrics, validateBlueprint } from '../engine.mjs';
 import { MASTERS, LEVELS } from '../fixtures.mjs';
 import { runMaster, runLevel } from '../verify.mjs';
@@ -34,6 +35,10 @@ let replay=null,referenceReplay=null,referenceBlueprint=null,experimentInputs=[]
 let recordA=[],recordB=[],recordThrough=0,lastComparison=null,caseProgress={},experimentDrafts={},evidence=null;
 let experimentHorizon=160,lastVerification=null,experimentNote='',customExperimentTitle=null,seekTimer=null,frameMeasurements=[];
 let editTransaction=null, comparisonMarks=null, instrument=null, probeJob=null;
+let inspectedOutput=null, pinnedOutput=null, syncedAt=null, syncedMarks=null, wasDivergent=false, lastEdit=null, faultCursor=0;
+let soundEnabled=true, phasePreference=null, quickSite=null, fixedCampaignCells=new Set();
+const parameterTypes=new Set(['delay','sieve','stamp']);
+const cursorTick=()=>Math.max(engine?.tick??0,faultCursor);
 function cancelProbe() {
   probeJob?.terminate();
   probeJob=null;
@@ -52,18 +57,24 @@ try{firstDropGuideDismissed=localStorage.getItem(firstDropGuideKey)==='true';}ca
 try{theme=localStorage.getItem('rill-studio-theme')==='dark'?'dark':'paper';}catch{}
 const motionPreference=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 let reducedMotion=motionPreference?.matches||false;
-const foley=createFoley({muted:true});
+try{soundEnabled=localStorage.getItem('rill-studio-sound')!=='off';}catch{}
+const foley=createFoley({muted:!soundEnabled});
 let phaseCache=null;
+let paperColor='';
 let layout={islands:{},scene:null},cameraFitted=true;
 const isFirstDrop=()=>mode==='campaign'&&entry?.id===LEVELS[0].id;
 const currentTrial=()=>mode==='campaign'?campaignTrial(engine,blueprint):null;
 const experimentTitle=()=>customExperimentTitle??entryText(entry,'title')??t('无题实验','Untitled Experiment');
-function studioState(){return {blueprint,engine,referenceEngine:referenceReplay?.engine,referenceBlueprint,camera,width:canvasW,height:canvasH,running,speed:speeds[+$('speed').value],lastStepAt,heat,labels,phaseRect:layout.phaseRect,evidence,drawing:drag?.kind==='stroke',probes,selected,hovered,currentTool,brushDir,mode,entry,showComparison,lastComparison,recordA,recordB,recordThrough,repairMode,theme,english:isEnglish(),reducedMotion,sceneRect:layout.scene,cameraFitted,firstDropGuide:isFirstDrop()&&(!firstDropGuideDismissed&&!blueprint.cells.some(c=>c.type==='track')||guideFadeAt!==null),guideFadeAt,experimentHorizon,experimentInputs,comparisonRule,forensicMarks:comparisonMarks,instrument,completed,caseProgress,modified,inputsDirty,verifying,introActive,placementAllowed:!!hovered&&!locked(hovered.x,hovered.y)&&allowed(currentTool)};}
+function studioState(){return {blueprint,engine,referenceEngine:referenceReplay?.engine,referenceBlueprint,camera,width:canvasW,height:canvasH,running,speed:speeds[+$('speed').value],lastStepAt,heat,labels,phaseRect:layout.phaseRect,evidence,inspectedOutput,syncedAt,syncedMarks,drawing:drag?.kind==='stroke',probes,selected,hovered,currentTool,brushDir,mode,entry,showComparison,lastComparison,recordA,recordB,recordThrough,repairMode,theme,english:isEnglish(),reducedMotion,sceneRect:layout.scene,cameraFitted,firstDropGuide:isFirstDrop()&&(!firstDropGuideDismissed&&!blueprint.cells.some(c=>c.type==='track')||guideFadeAt!==null),guideFadeAt,experimentHorizon,experimentInputs,comparisonRule,forensicMarks:comparisonMarks,instrument,completed,caseProgress,modified,inputsDirty,verifying,introActive,placementAllowed:!!hovered&&!locked(hovered.x,hovered.y)&&allowed(currentTool)};}
 const panels=createPanels(studioState,{loadEntry,allowed,getBlueprint,notify,toggleProbe,locked,showCaseHint,enterRepair,focusPatch,showCaseReference,restartCase,positionInspector,clearEvidence,showEvidenceDetails,
   traceDivergence,locateDivergenceOperation,dismissDivergence,
   selectTool,changeInput,inspectTrial,rotateBrush:rotate,
   restartLevel(){delete drafts[storageKey()];blueprint=null;loadEntry('campaign',entry,{fresh:true});},
-  editCell(c,patch){if(locked(c.x,c.y))return;checkpoint();Object.assign(c,patch);afterEdit();},
+  editCell(c,patch){
+    if('p' in patch){changeParameter(c,patch.p);return;}
+    if(locked(c.x,c.y))return;
+    checkpoint();Object.assign(c,patch);afterEdit();
+  },
   replaceCell(c,type){if(locked(c.x,c.y))return;checkpoint();const old=brushDir;brushDir=c.dir??0;const changed=commitCell(c.x,c.y,type);brushDir=old;if(changed)afterEdit();else discardEdit();},
   renamePort(c,name){
     if(locked(c.x,c.y))return;
@@ -79,7 +90,7 @@ const panels=createPanels(studioState,{loadEntry,allowed,getBlueprint,notify,tog
   },
   setSeed(c,seed){if(locked(c.x,c.y))return;checkpoint();blueprint.seeds=(blueprint.seeds||[]).filter(s=>s.port!==c.label);if(seed)blueprint.seeds.push(seed);afterEdit();}
 });
-const chronograph=createChronograph({canvas:timeline,getState:studioState,onSeek:seekClock,onTrace:traceOutput,onDirty(){drawDirty=uiDirty=true;},onInputChange(index,at,commit){
+const chronograph=createChronograph({canvas:timeline,getState:studioState,onSeek:seekClock,onTrace:traceOutput,onHover(hit){inspectedOutput=hit;drawDirty=true;},onDirty(){drawDirty=uiDirty=true;},onInputChange(index,at,commit){
   setRunning(false);if(!experimentInputs[index])return;experimentInputs[index].at=at;
   if(commit){resetEngine(true);inputsDirty=true;divergenceAnnounced=false;persist();renderInputs();renderExperimentSummary();notify(t(`输入已移到 T ${at} · 重演对照查看结果`,`Input moved to T ${at}. Replay to compare the result.`));}
 }});
@@ -133,15 +144,19 @@ function enterRepair(){
   renderSelection();drawDirty=true;
 }
 function focusPatch(){if(mode!=='investigation')return;const list=entry.editable||[],i=list.findIndex(p=>p.x===selected?.x&&p.y===selected?.y);selected={...(list[(i+1)%list.length]||entry.focus)};enterRepair();focusSelected(true);}
-function closeInspector(){selected=null;$('cell-inspector').hidden=true;document.body.dataset.inspecting='false';drawDirty=true;}
+function closeInspector(){selected=null;quickSite=null;pinnedOutput=null;$('quick-parts').hidden=true;$('cell-inspector').hidden=true;document.body.dataset.inspecting='false';drawDirty=true;}
 function positionInspector(){
-  if(!$('cell-inspector')||$('cell-inspector').hidden||!selected)return;
-  const x=camera.x+(selected.x+.5)*camera.scale,y=camera.y+(selected.y+.5)*camera.scale,r=$('cell-inspector').getBoundingClientRect(),w=r.width||248;
-  const workConsole=$('work-console').getBoundingClientRect(),right=canvasW-18;
-  const bottom=workConsole.top-12,h=Math.min(bottom-78,r.height||260);
+  const panel=$('cell-inspector');
+  if(panel.hidden||!selected)return;
+  const topEdge=document.querySelector('.work-head').getBoundingClientRect().bottom+8;
+  const bottom=$('work-console').getBoundingClientRect().top-8;
+  panel.style.setProperty('--inspector-room',Math.max(48,bottom-topEdge)+'px');
+  const {width:w,height:h}=panel.getBoundingClientRect();
+  const x=camera.x+(selected.x+.5)*camera.scale,y=camera.y+(selected.y+.5)*camera.scale,right=canvasW-18;
   let left=x+camera.scale*.7+16;if(left+w>right)left=x-w-camera.scale*.7-16;
-  left=Math.max(18,Math.min(canvasW-w-18,left));const top=Math.max(78,Math.min(bottom-h,y-58));
-  $('cell-inspector').style.left=`${left}px`;$('cell-inspector').style.top=`${top}px`;
+  left=Math.max(18,Math.min(canvasW-w-18,left));
+  panel.style.left=left+'px';
+  panel.style.top=Math.max(topEdge,Math.min(bottom-h,y-58))+'px';
 }
 function showCaseReference(){return dialogs.showCaseReference();}
 
@@ -168,7 +183,7 @@ function showEvidenceDetails(){return dialogs.showEvidenceDetails();}
 
 function showSpecimens(){return dialogs.showSpecimens();}
 
-function applyTheme(){document.documentElement.dataset.theme=theme;$('theme-toggle').setAttribute('aria-pressed',String(theme==='dark'));$('theme-toggle').title=theme==='paper'?t('切换为深夜观测室',"Switch to dark mode"):t('切换为冷白制图台',"Switch to light mode");$('theme-toggle').setAttribute('aria-label',$('theme-toggle').title);$('theme-toggle').textContent=theme==='paper'?'◐':'◑';drawDirty=uiDirty=true;try{localStorage.setItem('rill-studio-theme',theme);}catch{}}
+function applyTheme(){document.documentElement.dataset.theme=theme;paperColor=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();$('theme-toggle').setAttribute('aria-pressed',String(theme==='dark'));$('theme-toggle').title=theme==='paper'?t('切换为深夜观测室',"Switch to dark mode"):t('切换为冷白制图台',"Switch to light mode");$('theme-toggle').setAttribute('aria-label',$('theme-toggle').title);$('theme-toggle').textContent=theme==='paper'?'◐':'◑';drawDirty=uiDirty=true;try{localStorage.setItem('rill-studio-theme',theme);}catch{}}
 function claimControl(pause=true){if(!introActive)return;introActive=false;document.body.dataset.intro='false';if(pause)setRunning(false);uiDirty=true;}
 function startIntroduction(){if(!['investigation','master'].includes(mode)||!engine||engine.faults.length)return;introActive=true;document.body.dataset.intro='true';$('speed').value='2';$('speed-label').textContent='8 Hz';setRunning(true);}
 function syncQuickInputs(){
@@ -186,7 +201,7 @@ function syncQuickInputs(){
 function primaryAction(){
   foley.unlock();claimControl(false);if(verifying)return;
   if((!repairMode||mode==='sketch')&&!syncQuickInputs())return;
-  if(mode==='investigation'){const stage=panels.renderStage();if(stage==='trace'){traceDivergence();return;}if(stage==='solved'){const i=CASES.indexOf(entry);if(i<CASES.length-1)loadEntry('investigation',CASES[i+1]);else showSpecimenExport();}else if(stage==='divergence')enterRepair();else if(repairMode)verifyCurrent();else runExperiment();}
+  if(mode==='investigation'){const stage=panels.renderStage();if(stage==='trace'){traceDivergence();return;}if(stage==='solved'){const i=CASES.indexOf(entry);if(i<CASES.length-1)loadEntry('investigation',CASES[i+1]);else showSpecimenExport();}else if(stage==='divergence')enterRepair();else if(repairMode||modified)verifyCurrent();else runExperiment();}
   else if(mode==='campaign'||mode==='master'&&(modified||repairMode))verifyCurrent();
   else if(mode==='sketch'&&referenceBlueprint)runExperiment();
 }
@@ -198,7 +213,7 @@ function notify(message,visual=true){
   clearTimeout(toastTimer);
   if(visual)toastTimer=setTimeout(()=>toast.classList.remove('visible'),3300);
 }
-function persist(){try{drafts[storageKey()]=blueprint;localStorage.setItem('rill-drafts-v1',JSON.stringify(drafts));experimentDrafts[storageKey()]={inputs:experimentInputs,reference:mode==='investigation'?null:referenceBlueprint,comparison:comparisonRule,instrument,horizon:experimentHorizon,customTitle:customExperimentTitle,note:experimentNote};localStorage.setItem('rill-experiments-v2',JSON.stringify(experimentDrafts));}catch{}}
+function persist(){if(mode==='stage')return;try{drafts[storageKey()]=blueprint;localStorage.setItem('rill-drafts-v1',JSON.stringify(drafts));experimentDrafts[storageKey()]={inputs:experimentInputs,reference:mode==='investigation'?null:referenceBlueprint,comparison:comparisonRule,instrument:instrument?.bindings.length||phasePreference!==null?instrument:null,horizon:experimentHorizon,customTitle:customExperimentTitle,note:experimentNote};localStorage.setItem('rill-experiments-v2',JSON.stringify(experimentDrafts));}catch{}}
 function saveCaseProgress(){try{localStorage.setItem('rill-cases-v2',JSON.stringify(caseProgress));}catch{}}
 function openModal(kicker,html){
   clearTimeout(toastTimer);
@@ -253,12 +268,11 @@ function restoreBoundProbes() {
 }
 function syncInstrument() {
   const targets=availableTargets(blueprint,referenceBlueprint,probes);
-  instrument=reconcileInstrument(instrument,targets);
+  instrument=reconcileInstrument(instrument&&{...instrument,enabled:phasePreference??true},targets);
   const button=$('phase-view');
   button.disabled=!targets.length;
   button.classList.toggle('active',instrument.enabled);
   button.setAttribute('aria-pressed',String(instrument.enabled));
-  foley.setMuted(!instrument.enabled);
   renderInstrumentSettings($('instrument-settings'),instrument,targets,next=>{
     instrument=next;
     syncInstrument();
@@ -295,10 +309,11 @@ function resetEngine(useDemo=true){
     const options={checkpointEvery:Math.min(4096,Math.max(32,Math.ceil(experimentHorizon/12))),maxCheckpoints:14,maxTick:100000,engineOptions:{trace:true,provenance:true,journalLimit:4096}};
     const nextReplay=new ReplaySession(blueprint,inputs,options);
     const nextReference=referenceBlueprint?new ReplaySession(referenceBlueprint,inputs,options):null;
-    replay=nextReplay;referenceReplay=nextReference;engine=nextReplay.engine;editTransaction=null;
+    replay=nextReplay;referenceReplay=nextReference;engine=nextReplay.engine;editTransaction=null;faultCursor=0;
     if(!useDemo)experimentInputs=[];pendingDemo=useDemo&&inputs.length>0;
   }catch(e){notify(e.message);return false;}
   foley.silence();divergenceAnnounced=false;syncInstrument();
+  inspectedOutput=null;pinnedOutput=null;syncedAt=null;syncedMarks=null;wasDivergent=false;
   recordA=[];recordB=[];recordThrough=0;lastComparison=null;comparisonMarks=null;evidence=null;lastVerification=null;
   lastStepAt=performance.now();$('fault-banner').hidden=true;drawDirty=uiDirty=true;updateState();renderExperimentSummary();renderEvidence();renderInputs();return true;
 }
@@ -321,23 +336,34 @@ function entryDescription(){
 }
 function loadEntry(nextMode,nextEntry,{reference=false,fresh=false,updateLocation=true}={}){
   setMobileInspector(false);
+  closeInspector();
+  if(nextMode==='stage')fresh=true;
   if(blueprint)persist();mode=nextMode;entry=nextEntry;setRunning(false);introActive=false;selected=null;hovered=null;probes=[];guideFadeAt=null;undoStack=[];redoStack=[];repairMode=mode==='campaign'||mode==='sketch';currentTool=repairMode?'track':'select';modified=false;inputsDirty=false;divergenceAnnounced=false;document.body.dataset.inspecting='false';
   document.documentElement.style.removeProperty('--probe-space');
   if(mode==='sketch')blueprint={format:'rill/1',width:64,height:40,cells:[],seeds:[],meta:{id:'sketch',title:t('无题实验','Untitled Experiment')}};
+  else if(entry.blueprint)blueprint=copy(entry.blueprint);
   else blueprint=getBlueprint(mode==='campaign'?(reference?entry.solutionFile:entry.starterFile):mode==='investigation'?(reference?entry.referenceFile:entry.file):entry.file);
+  fixedCampaignCells=new Set(mode==='campaign'?getBlueprint(entry.starterFile).cells.filter(c=>c.locked||c.type==='source'||c.type==='sink').map(c=>c.x+','+c.y):[]);
   if(!fresh&&!reference&&drafts[storageKey()]){try{validateBlueprint(drafts[storageKey()]);blueprint=copy(drafts[storageKey()]);}catch{}}
-  experimentInputs=copy(demoEvents());referenceBlueprint=mode==='investigation'?getBlueprint(entry.referenceFile):null;comparisonRule=copy(entry?.initialComparison||entry?.comparison||{timing:'sequence'});experimentHorizon=(mode==='investigation'?entry.ordinaryBudget:entry?.budget)||160;
+  experimentInputs=copy(demoEvents());referenceBlueprint=entry?.referenceFile?getBlueprint(entry.referenceFile):entry?.reference?copy(entry.reference):null;comparisonRule=copy(entry?.initialComparison||entry?.comparison||{timing:'sequence'});experimentHorizon=(mode==='investigation'?entry.ordinaryBudget:entry?.budget)||160;
   const saved=experimentDrafts[storageKey()];
   if(!fresh&&!reference&&saved){if(Array.isArray(saved.inputs))experimentInputs=copy(saved.inputs);if(mode!=='investigation')referenceBlueprint=saved.reference||null;comparisonRule=saved.comparison||comparisonRule;experimentHorizon=saved.horizon||experimentHorizon;}
-  instrument=(!fresh&&saved?.instrument)||null;restoreBoundProbes();
+  instrument=(!fresh&&saved?.instrument)||null;phasePreference=instrument?.enabled??null;restoreBoundProbes();
   showComparison=true;customExperimentTitle=fresh?null:savedTitle(saved,entry);experimentNote=(!fresh&&saved?.note)||'';clearTimeout(seekTimer);
-  $('work-kicker').textContent=mode==='investigation'?`CASE / ${String(CASES.indexOf(entry)+1).padStart(2,'0')}`:mode==='master'?`MASTER / ${String(MASTERS.indexOf(entry)+1).padStart(2,'0')}`:mode==='campaign'?`CAMPAIGN / ${String(LEVELS.indexOf(entry)+1).padStart(2,'0')}`:'OPEN LAB';
+  $('work-kicker').textContent=mode==='stage'?'RILL / LIVE INSTRUMENT':mode==='investigation'?`CASE / ${String(CASES.indexOf(entry)+1).padStart(2,'0')}`:mode==='master'?`MASTER / ${String(MASTERS.indexOf(entry)+1).padStart(2,'0')}`:mode==='campaign'?`CAMPAIGN / ${String(LEVELS.indexOf(entry)+1).padStart(2,'0')}`:'OPEN LAB';
   $('work-name').textContent=experimentTitle();
   $('description').textContent=isEnglish()?entryDescription():cardAbstract(entryDescription());
   if(materialInfo(currentTool)&&!allowed(currentTool))currentTool='select';
+  $('stage-switch').hidden=mode!=='stage';
+  for(const b of $('stage-switch').querySelectorAll('[data-stage-kind]'))b.setAttribute('aria-pressed',String(b.dataset.stageKind===entry?.stageKind));
+  lastEdit=null;
   document.body.dataset.mode=mode;panels.renderInputDisclosure();$('library').classList.remove('open');$('library-toggle').setAttribute('aria-expanded','false');renderCatalog();renderToolbelt();renderInputs();renderMission();renderCase();renderMetrics();renderSelection();resetEngine(true);
   $('undo').disabled=true;$('redo').disabled=true;chronograph.fit();panels.renderStage();fitView();
-  if(!reference)startIntroduction();
+  if(mode==='stage'){
+    const speed=entry.stageKind==='silent'?1:entry.stageKind==='twin'?3:4;
+    $('speed').value=speed;$('speed-label').textContent=speeds[speed]+' Hz';
+    setRunning(true);
+  }else if(!reference)startIntroduction();
   if(updateLocation)writeWorkbenchLocation();
   if(reference)notify(t('参考解已载入，供你研读每一段真实线路。',"Solution loaded. Inspect or run it to follow each part of the route."));
 }
@@ -358,7 +384,7 @@ function applyLocation(){
   if(hash===handledHash)return;
   const focus=handledHash!==null;
   handledHash=hash;
-  const route=readStudioRoute(hash,document.documentElement.dataset.entry==='home');
+  const route=readStudioRoute(hash);
   if(drag||gesture)cancelPointer();
   gesture=null;
   if($('modal').open)closeModal();
@@ -386,10 +412,15 @@ function applyLocation(){
 
 function renderCatalog(){return panels.renderCatalog();}
 
-function allowed(type){return !['campaign','investigation'].includes(mode)||!entry.allowed||entry.allowed.includes(type);}
+function allowed(type){return !entry?.allowed||entry.allowed.includes(type);}
 function renderToolbelt(){return panels.renderToolbelt();}
 function renderMetrics(){return panels.renderMetrics();}
-function locked(x,y){if(!repairMode)return true;if(mode==='investigation')return !(entry.editable||[]).some(p=>p.x===x&&p.y===y);if(mode!=='campaign')return false;const original=getBlueprint(entry.starterFile);return original.cells.some(c=>c.x===x&&c.y===y&&(c.type==='source'||c.type==='sink'||c.locked));}
+function repairSite(x,y){return entry?.editable?.some(p=>p.x===x&&p.y===y)??false;}
+function editableSite(x,y){
+  if(mode==='investigation'||mode==='stage')return repairSite(x,y);
+  return mode!=='campaign'||!fixedCampaignCells.has(x+','+y);
+}
+function locked(x,y){return !repairMode||!editableSite(x,y);}
 function beginEdit(){editTransaction={blueprint:copy(blueprint),undo:undoStack.slice(),redo:redoStack.slice()};}
 function discardEdit(restoreBlueprint=false){
   if(!editTransaction)return;
@@ -397,20 +428,61 @@ function discardEdit(restoreBlueprint=false){
   undoStack=editTransaction.undo;redoStack=editTransaction.redo;editTransaction=null;
   $('undo').disabled=!undoStack.length;$('redo').disabled=!redoStack.length;
 }
-function checkpoint(){beginEdit();undoStack.push(copy(blueprint));if(undoStack.length>60)undoStack.shift();redoStack=[];}
-function afterEdit(){
+function checkpoint(){beginEdit();undoStack.push(editTransaction.blueprint);if(undoStack.length>60)undoStack.shift();redoStack=[];}
+function afterEdit({parameter=false,began=performance.now()}={}){
   if(!editTransaction)editTransaction={blueprint:copy(replay?.blueprint||blueprint),undo:undoStack.slice(),redo:redoStack.slice()};
   const rollback=()=>{discardEdit(true);renderMetrics();renderInputs();renderSelection();drawDirty=uiDirty=true;return false;};
-  try{validateBlueprint(blueprint);}catch(e){notify(e.message);return rollback();}
-  if(!resetEngine(true))return rollback();
+  const cursor=cursorTick();
+  const through=referenceReplay?Math.max(cursor,recordThrough):cursor;
+  const priorMarks=comparisonMarks;
+  wasDivergent ||= Boolean(showComparison&&lastComparison?.first);
+  try{
+    // Never publish a transient T0. Compare up to the established observation
+    // boundary, then put both physical frontiers back under the same playhead.
+    // Intermediate checkpoints clone the entire journal. During a gesture
+    // only the requested cursor and the established evidence window are read.
+    const checkpointEvery=Math.min(4096,Math.max(replay.options.checkpointEvery,through+1));
+    const next=new ReplaySession(blueprint,experimentInputs,{...replay.options,checkpointEvery});
+    const current=next.seek(cursor);
+    const referenceAtCursor=referenceReplay?.seek(cursor);
+    if(through>cursor&&(!current.idle()||referenceAtCursor&&!referenceAtCursor.idle())){
+      recordComparison(next.seek(through),referenceReplay?.seek(through),through);
+      engine=next.seek(cursor);referenceReplay?.seek(cursor);
+    }else{
+      // A drained or starved pair with no scheduled work has a final output
+      // prefix. A later observation of that prefix needs no second replay.
+      engine=current;recordComparison(current,referenceAtCursor,through);
+    }
+    replay=next;faultCursor=engine.halted?cursor:0;
+    editTransaction=null;
+  }catch(e){notify(e.message);return rollback();}
+  clearTimeout(seekTimer);cancelProbe();evidence=null;inspectedOutput=null;pinnedOutput=null;lastVerification=null;
+  phaseCache=null;lastStepAt=performance.now();pendingDemo=cursor===0&&experimentInputs.length>0;
+  if(!parameter)syncInstrument();
+  if(wasDivergent&&showComparison&&lastComparison?.equal&&lastComparison.leftCount&&lastComparison.rightCount){
+    syncedAt=performance.now();syncedMarks=priorMarks??syncedMarks;wasDivergent=false;
+    if(cursor>0)foley.action('repair');
+  }else if(lastComparison?.first){
+    syncedAt=null;syncedMarks=comparisonMarks;wasDivergent=true;
+    if(!divergenceAnnounced)soundDivergence();
+  }else if(lastComparison?.equal!==true)syncedAt=null;
+  if(!lastComparison?.first)divergenceAnnounced=false;
   if(isFirstDrop()&&blueprint.cells.some(c=>c.type==='track'))dismissFirstDropGuide();
-  if(mode==='investigation'&&caseProgress[entry.id]){caseProgress[entry.id]={...caseProgress[entry.id],repaired:false,solved:false};saveCaseProgress();renderCase();renderCatalog();}
-  modified=true;inputsDirty=false;persist();renderMetrics();renderInputs();renderSelection();panels.renderStage();$('undo').disabled=!undoStack.length;$('redo').disabled=!redoStack.length;drawDirty=true;return true;
+  if(mode==='investigation'&&(caseProgress[entry.id]?.repaired||caseProgress[entry.id]?.solved)){caseProgress[entry.id]={...caseProgress[entry.id],repaired:false,solved:false};saveCaseProgress();renderCase();renderCatalog();}
+  modified=true;inputsDirty=false;
+  if(!parameter){renderMetrics();renderInputs();}
+  if(!drag)persist();
+  if(!quickSite&&!$('cell-inspector').hidden)renderSelection();
+  renderEvidence();renderExperimentSummary();drawField(performance.now());updateState();
+  $('undo').disabled=!undoStack.length;$('redo').disabled=!redoStack.length;
+  drawDirty=uiDirty=false;
+  lastEdit={beforeTick:cursor,afterTick:cursorTick(),through,ms:performance.now()-began};
+  return true;
 }
 
-function commitCell(x,y,type=currentTool){
+function commitCell(x,y,type=currentTool,direct=false){
   if(x<0||y<0||x>=blueprint.width||y>=blueprint.height)return false;
-  if(locked(x,y)){notify(mode==='investigation'?t('馆藏结构固定；可以修改虚线框内的检修位置。',"Edit the repair sites marked by dashed outlines."):t('关卡的边界端口固定；请在实验区内接线。',"The ports are fixed. Lay Track between them."));return false;}
+  if(direct?!repairSite(x,y):locked(x,y)){notify(mode==='investigation'?t('馆藏结构固定；可以修改虚线框内的检修位置。',"Edit the repair sites marked by dashed outlines."):t('关卡的边界端口固定；请在实验区内接线。',"The ports are fixed. Lay Track between them."));return false;}
   const old=blueprint.cells.find(c=>c.x===x&&c.y===y);
   if(type==='erase'){if(!old)return false;blueprint.cells=blueprint.cells.filter(c=>c!==old);if(old.type==='source')blueprint.seeds=(blueprint.seeds||[]).filter(s=>s.port!==old.label);return true;}
   if(!TYPES.includes(type)||!allowed(type))return false;
@@ -451,6 +523,58 @@ function inject(){
 function renderMission(){return panels.renderMission();}
 function selectedTile(){return selected&&blueprint.cells.find(c=>c.x===selected.x&&c.y===selected.y);}
 function renderSelection(){return panels.renderSelection();}
+function parameterAt(p){
+  const handle=fieldRender.parameterHits?.find(h=>p.x>=h.x&&p.x<=h.x+h.width&&p.y>=h.y&&p.y<=h.y+h.height);
+  const g=handle?{x:handle.cellX,y:handle.cellY}:gridAt(p);
+  const cell=blueprint.cells.find(c=>c.x===g.x&&c.y===g.y);
+  return parameterTypes.has(cell?.type)?cell:null;
+}
+function changeParameter(cell,requested,saveUndo=true){
+  if(!cell||!editableSite(cell.x,cell.y))return false;
+  const min=cell.type==='sieve'?2:cell.type==='delay'?1:0;
+  const max=cell.type==='delay'?(mode==='investigation'?256:999999999):Number.MAX_SAFE_INTEGER;
+  const next=Math.min(max,Math.max(min,requested));
+  if(next===(cell.p??(cell.type==='sieve'?2:1)))return false;
+  const began=performance.now();
+  if(saveUndo)checkpoint();else beginEdit();
+  cell.p=next;
+  if(!afterEdit({parameter:true,began}))return false;
+  if(cursorTick()>0)foley.action('drag-step');
+  lastEdit.ms=performance.now()-began;
+  return true;
+}
+function positionParts(){
+  if(!quickSite||$('quick-parts').hidden)return;
+  const bar=$('quick-parts'),s=camera.scale;
+  const x=camera.x+(quickSite.x+.5)*s,y=camera.y+(quickSite.y+.5)*s;
+  const left=Math.max(8,Math.min(canvasW-bar.offsetWidth-8,x-bar.offsetWidth/2));
+  const top=Math.max(8,Math.min(canvasH-bar.offsetHeight-8,y+s*.67+20));
+  bar.style.left=left+'px';bar.style.top=top+'px';
+}
+function selectOnField(g){
+  closeInspector();selected={x:g.x,y:g.y};
+  const parts=repairSite(g.x,g.y)?entry.allowed:[];
+  if(parts.length<2){renderSelection();return;}
+  quickSite=selected;
+  const bar=$('quick-parts'),cell=selectedTile();
+  bar.hidden=false;
+  bar.replaceChildren(...parts.map(type=>{
+    const button=document.createElement('button'),name=type==='track'?t('导轨','Track'):materialInfo(type).name;
+    button.type='button';button.dataset.replace=type;
+    button.setAttribute('aria-pressed',String(cell?.type===type));
+    button.innerHTML=glyph(type,cell?.dir??0)+'<span>'+escapeHTML(name)+'</span>';
+    button.onclick=()=>{
+      if(selectedTile()?.type===type)return;
+      checkpoint();const savedDir=brushDir;brushDir=selectedTile()?.dir??0;
+      const changed=commitCell(g.x,g.y,type,true);brushDir=savedDir;
+      if(changed&&afterEdit()){
+        selectOnField(g);bar.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+      }else discardEdit();
+    };
+    return button;
+  }));
+  positionParts();drawDirty=true;
+}
 function updateQueues(){return panels.updateQueues();}
 function inGrid({x,y}){return x>=0&&y>=0&&x<blueprint.width&&y<blueprint.height;}
 function toggleProbe(x,y){
@@ -460,7 +584,7 @@ function toggleProbe(x,y){
   else{
     if(probes.length>=4){notify(t('最多同时观察四个探针。',"Up to four probes can be active at once."));return;}
     probes.push({x,y});
-    if($('scope').classList.contains('collapsed'))$('scope-toggle').click();
+    if(!$('scope').classList.contains('expanded'))$('scope-toggle').click();
   }
   document.documentElement.style.setProperty('--probe-space',`${probes.length*15}px`);
   if(currentTool!=='probe'){selected={x,y};renderSelection();}
@@ -477,34 +601,11 @@ function resize(){
   if(onHome)return;
   const measured=measureStudioLayout(field),dpr=Math.min(devicePixelRatio||1,2);
   canvasW=measured.width;canvasH=measured.height;
-  const sheet=studioPlate(measured),surface=$('work-plate');
-  let plate=sheet,phaseRect=null;
-  if(sheet && instrument?.enabled){
-    if(sheet.width>=520 || sheet.height<130){
-      const width=Math.min(280,Math.round(sheet.width*.32));
-      plate={...sheet,width:sheet.width-width-6};
-      phaseRect={...sheet,x:sheet.x+plate.width+6,width};
-    }else{
-      const height=Math.min(132,Math.round(sheet.height*.34));
-      plate={...sheet,height:sheet.height-height-6};
-      phaseRect={...sheet,y:sheet.y+plate.height+6,height};
-    }
-  }
-  surface.hidden=!plate;
-  if(plate){
-    surface.style.left=`${plate.x}px`;
-    surface.style.top=`${plate.y}px`;
-    surface.style.width=`${plate.width}px`;
-    surface.style.height=`${plate.height}px`;
-  }
+  const sheet=studioPlate(measured);
+  const {plate,phaseRect}=splitStudioPlate(sheet,Boolean(instrument?.enabled));
   if(blueprint&&!drag){
     const extra=showComparison?(referenceBlueprint?.cells||[]):[];
-    const fitLayout=plate?{width:plate.width,height:plate.height,islands:{}}:measured;
-    const fitted=fitStudio(blueprint,fitLayout,extra.concat(mode==='investigation'?entry.editable:[]));
-    if(plate){
-      fitted.camera.x+=plate.x;fitted.camera.y+=plate.y;
-      fitted.scene.x+=plate.x;fitted.scene.y+=plate.y;
-    }
+    const fitted=fitStudio(blueprint,measured,extra.concat(entry?.editable||[]),{plate,phaseRect,stage:entry?.stageKind});
     layout={...measured,scene:fitted.scene,plate,phaseRect};
     if(cameraFitted)camera=fitted.camera;
   }
@@ -513,12 +614,12 @@ function resize(){
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
     context.setTransform(dpr,0,0,dpr,0,0);
   }
-  positionInspector();drawDirty=uiDirty=true;
+  positionInspector();positionParts();drawDirty=uiDirty=true;
 }
 function localPoint(e){const r=field.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
 function onPlate({x,y}){
-  const plate=layout.plate;
-  return !plate||x>=plate.x&&x<=plate.x+plate.width&&y>=plate.y&&y<=plate.y+plate.height;
+  const r=layout.phaseRect;
+  return x>=0&&y>=0&&x<canvasW&&y<canvasH&&!(r&&x>=r.x&&x<r.x+r.width&&y>=r.y&&y<r.y+r.height);
 }
 function outputAt(p){return fieldRender.outputHits.find(h=>Math.abs(h.x-p.x)<=h.width/2&&Math.abs(h.y-p.y)<=h.height/2);}
 function gridAt(p){return {x:Math.floor((p.x-camera.x)/camera.scale),y:Math.floor((p.y-camera.y)/camera.scale)};}
@@ -528,8 +629,10 @@ function hitCell(p){if(camera.scale<14){const c=blueprint.cells.find(c=>!['track
 
 function drawField(now){
   const model=studioState();
+  model.inspectedOutput=inspectedOutput||pinnedOutput;
   model.phase=currentPhase();
-  if(layout.plate){model.plate=layout.plate;model.transparentPaper=true;}
+  model.transparentPaper=true;model.paperColor=paperColor;
+  if(!cameraFitted)model.sceneRect={x:0,y:0,width:canvasW,height:canvasH};
   if(mode==='campaign'&&engine?.faults.length)model.trial=currentTrial();
   fieldRender=renderField(ctx,model,now);
   $('zoom-label').textContent=`${Math.round(camera.scale/24*100)}%`;
@@ -537,12 +640,12 @@ function drawField(now){
 function drawTimeline(){chronograph.draw();}
 
 function soundStep(session,branch,lastId,fromTick) {
-  if(!instrument.enabled || !session || branch==='b'&&!showComparison) return;
+  if(!soundEnabled || !session || branch==='b'&&!showComparison) return;
   const machine=session.engine;
   const events=[];
   for(let i=machine.journal.length-1;i>=0 && machine.journal[i].id>lastId;i--) events.push(machine.journal[i]);
   const arrivals=instrument.bindings.flatMap(binding=>bindingEvents(machine,binding,{fromTick}));
-  foley.consume({engine:machine,events:events.reverse(),branch,instrument,arrivals});
+  foley.consume({engine:machine,events:events.reverse(),branch,instrument:{...instrument,enabled:true},arrivals,clock:replay});
 }
 function advance(count=1){
   if(!engine)return;for(let i=0;i<count;i++){
@@ -560,12 +663,20 @@ function advance(count=1){
       renderExperimentSummary();
     }
     if(engine.faults.length||referenceReplay?.engine.faults.length){setRunning(false);break;}
-    if(engine.idle()&&(!referenceReplay||referenceReplay.engine.idle())){setRunning(false);finishExperiment();break;}
-    if(engine.tick>=experimentHorizon){setRunning(false);finishExperiment();break;}
+    const twinHold=mode==='stage'&&entry.stageKind==='twin';
+    if(!twinHold&&engine.idle()&&(!referenceReplay||referenceReplay.engine.idle())){setRunning(false);finishExperiment();break;}
+    if(engine.tick>=experimentHorizon){
+      if(mode==='stage'&&entry.stageKind==='tides'&&running){
+        if(experimentHorizon<replay.options.maxTick)experimentHorizon=Math.min(replay.options.maxTick,experimentHorizon+entry.budget);
+        else{resetEngine(true);setRunning(true);}
+        continue;
+      }
+      setRunning(false);finishExperiment();break;
+    }
   }drawDirty=uiDirty=true;
 }
 function updateState(){
-  if(!engine)return;const s=engine.snapshot();$('tick-label').textContent=`T ${String(engine.tick).padStart(6,'0')}`;
+  if(!engine)return;const s=engine.snapshot();$('tick-label').textContent=`T ${String(cursorTick()).padStart(6,'0')}`;
   const label=$('run-state');label.textContent=engine.faults.length?'FAULT':running?'FLOWING':engine.tick===0?'READY':engine.idle()?(s.waiting?t('静止缺流','STARVED'):t('已静止','SETTLED')):'PAUSED';label.className=`state-indicator ${running?'live':''} ${engine.faults.length?'error':''}`;
   const fault=engine.faults[0],banner=$('fault-banner');
   banner.hidden=mode==='campaign'||!fault;
@@ -577,7 +688,15 @@ function updateState(){
   const outs=engine.outputs.filter(e=>!e.port.startsWith('_'));$('output-count').textContent=outs.length;const grouped=new Map();for(const e of outs){if(!grouped.has(e.port))grouped.set(e.port,[]);grouped.get(e.port).push(e.value);}
   $('output-readings').innerHTML=grouped.size?[...grouped].slice(0,12).map(([port,values])=>`<div class="reading"><span>${escapeHTML(port)}</span><b title="${values.slice(-30).join(', ')}">${values.slice(-8).join(' · ')}</b></div>`).join(''):`<span class="muted">${t('尚无信号到达','No arrivals yet')}</span>`;
   if(document.activeElement!==$('observation-horizon'))$('observation-horizon').value=experimentHorizon;
-  updateQueues();drawTimeline();$('back-step').disabled=engine.tick===0;$('time-cursor').max=experimentHorizon;$('time-cursor').value=engine.tick;$('cursor-readout').textContent=`T ${engine.tick}`;panels.renderStage();
+  updateQueues();drawTimeline();$('back-step').disabled=cursorTick()===0;$('time-cursor').max=experimentHorizon;$('time-cursor').value=cursorTick();$('cursor-readout').textContent=`T ${cursorTick()}`;panels.renderStage();
+  const status=$('stage-status'), first=showComparison&&lastComparison?.first;
+  let state='',message='';
+  if(first){state=first.reason==='silent-divergence'?'silent':'divergent';message=state==='silent'?t('静默分歧','Silent Divergence'):first.lineage?t('谱系分歧','Lineage Divergence'):t('首次分歧','First Divergence');message+=' · T'+first.observedAt;}
+  else if(showComparison&&syncedAt!==null&&lastComparison?.equal){state='synced';message=comparisonContract(comparisonRule).matchLineage?t('谱系已对齐','Lineage Synced'):t('双轨已对齐','Outputs Synced');}
+  else if(mode==='stage'){state='observing';message=running?t('观测中','Observing'):t('驻留','Holding');}
+  status.hidden=!message;
+  if(status.dataset.state!==state)status.dataset.state=state;
+  if(status.textContent!==message)status.textContent=message;
 }
 function frame(now){
   if(onHome){
@@ -611,16 +730,22 @@ function beginStroke(g,type,p){
   checkpoint();closeInspector();
   const stroke=createStroke(blueprint,{type,dir:brushDir,canEdit:(x,y)=>!locked(x,y),canPlace:t=>allowed(t)});
   stroke.push(g);blueprint=stroke.blueprint;
-  drag={kind:'stroke',stroke,type,start:p,startGrid:g,last:g,moved:false,originalCell:editTransaction.blueprint.cells.find(c=>c.x===g.x&&c.y===g.y)};
+  drag={kind:'stroke',stroke,type,start:p,startGrid:g,last:g,moved:false,wasRunning:running,originalCell:editTransaction.blueprint.cells.find(c=>c.x===g.x&&c.y===g.y)};
   setRunning(false);drawDirty=true;
 }
 field.addEventListener('pointerdown',e=>{
-  claimControl();
   if(![0,1,2].includes(e.button))return;
   const p=localPoint(e);
   if(!onPlate(p))return;
   field.focus({preventScroll:true});const g=gridAt(p);field.setPointerCapture(e.pointerId);
   const cell=blueprint.cells.find(c=>c.x===g.x&&c.y===g.y);
+  const param=e.button===0&&!e.altKey&&currentTool!=='probe'&&parameterAt(p);
+  if(param&&editableSite(param.x,param.y)){
+    claimControl(false);closeInspector();selected={x:param.x,y:param.y};
+    drag={kind:'parameter',cell:param,start:p,initial:param.p??(param.type==='sieve'?2:1),moved:false};
+    drawDirty=true;return;
+  }
+  claimControl(false);
   if(e.button===2){e.preventDefault();if(repairMode)beginStroke(g,'erase',p);return;}
   if(e.button===0&&!e.altKey&&currentTool==='probe'){toggleProbe(g.x,g.y);return;}
   const outputHit=e.button===0&&!e.altKey&&outputAt(p);
@@ -632,12 +757,17 @@ field.addEventListener('pointerdown',e=>{
 });
 field.addEventListener('pointermove',e=>{
   const p=localPoint(e),g=gridAt(p),atOutput=!drag&&currentTool!=='probe'&&outputAt(p);
-  field.style.cursor=atOutput?'pointer':'';
+  const param=onPlate(p)&&parameterAt(p);
+  inspectedOutput=atOutput||null;
+  field.style.cursor=drag?.kind==='parameter'||param&&editableSite(param.x,param.y)?'ns-resize':atOutput?'pointer':'';
   hovered=!atOutput&&onPlate(p)&&inGrid(g)?g:null;
   $('coordinates').hidden=!hovered;$('coordinates').textContent=`x ${g.x} / y ${g.y}`;hoverFeedback(hovered);
-  if(drag?.kind==='pan'){
+  if(drag?.kind==='parameter'){
+    const steps=Math.trunc((drag.start.y-p.y)/12);
+    if(changeParameter(drag.cell,drag.initial+steps,!drag.moved))drag.moved=true;
+  }else if(drag?.kind==='pan'){
     const dx=p.x-drag.start.x,dy=p.y-drag.start.y;if(Math.abs(dx)+Math.abs(dy)>5)drag.moved=true;
-    if(drag.moved){cameraFitted=false;camera.x=drag.cam.x+dx;camera.y=drag.cam.y+dy;}
+    if(drag.moved){cameraFitted=false;camera.x=drag.cam.x+dx;camera.y=drag.cam.y+dy;positionParts();}
   }else if(drag?.kind==='stroke'){
     if(Math.abs(p.x-drag.start.x)+Math.abs(p.y-drag.start.y)>5)drag.moved=true;
     if(onPlate(p)&&(g.x!==drag.last.x||g.y!==drag.last.y)){drag.stroke.push(g);blueprint=drag.stroke.blueprint;drag.last=g;}
@@ -646,25 +776,48 @@ field.addEventListener('pointermove',e=>{
 });
 function pointerUp(){
   if(!drag)return;const ended=drag;drag=null;
-  if(ended.kind==='pan'&&!ended.moved){if(ended.outputHit){const h=ended.outputHit;traceOutput(h.branch,h.index,h.event);}else{selected=ended.grid;renderSelection();}}
+  if(ended.kind==='parameter'){if(ended.moved)persist();else selectOnField(ended.cell);}
+  else if(ended.kind==='pan'&&!ended.moved){
+    if(ended.outputHit){
+      const h=ended.outputHit;
+      if(mode==='stage'){closeInspector();pinnedOutput=h;}
+      else traceOutput(h.branch,h.index,h.event);
+    }else selectOnField(ended.grid);
+  }
   else if(ended.kind==='stroke'){
     if(!ended.moved&&ended.originalCell&&ended.type==='track'){discardEdit(true);selected=ended.startGrid;renderSelection();}
     else if(ended.stroke.changed){blueprint=ended.stroke.finish().blueprint;selected=null;afterEdit();renderToolbelt();}
     else{discardEdit(true);if(ended.type!=='erase'&&ended.originalCell){selected=ended.startGrid;renderSelection();}}
+    if(ended.wasRunning&&!engine.halted)setRunning(true);
   }
   drawDirty=true;positionInspector();
 }
-function cancelPointer(){if(drag?.kind==='stroke')discardEdit(true);drag=null;drawDirty=true;}
+function cancelPointer(){if(drag?.kind==='stroke'){discardEdit(true);if(drag.wasRunning)setRunning(true);}if(drag?.kind==='parameter'&&drag.moved)persist();drag=null;drawDirty=true;}
 field.addEventListener('pointerup',pointerUp);field.addEventListener('pointercancel',cancelPointer);
-field.addEventListener('pointerleave',()=>{hovered=null;field.style.cursor='';$('coordinates').hidden=true;hoverFeedback(null);drawDirty=true;});
+field.addEventListener('pointerleave',()=>{hovered=null;inspectedOutput=null;field.style.cursor='';$('coordinates').hidden=true;hoverFeedback(null);drawDirty=true;});
 field.addEventListener('contextmenu',e=>e.preventDefault());
 let lastWheelRotation=0;
 field.addEventListener('wheel',e=>{
-  e.preventDefault();claimControl();
+  e.preventDefault();
+  const p=localPoint(e),param=onPlate(p)&&parameterAt(p);
+  if(param){
+    e.stopPropagation();claimControl(false);
+    if(e.deltaY&&editableSite(param.x,param.y)){
+      selected={x:param.x,y:param.y};
+      changeParameter(param,(param.p??(param.type==='sieve'?2:1))-Math.sign(e.deltaY));
+    }
+    return;
+  }
+  claimControl();
   if(repairMode&&TYPES.includes(currentTool)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){const now=performance.now();if(now-lastWheelRotation>100){brushDir=(brushDir+(e.deltaY<0?3:1))%4;lastWheelRotation=now;renderToolbelt();drawDirty=true;}}
   else{const p=localPoint(e);zoomAt(Math.exp(-e.deltaY*.0015),p.x,p.y);}
 },{passive:false});
-field.addEventListener('dblclick',e=>{if(repairMode||currentTool==='probe')return;const p=localPoint(e);zoomAt(1.8,p.x,p.y);});
+field.addEventListener('dblclick',e=>{
+  const p=localPoint(e),cell=hitCell(p);
+  if(currentTool==='probe')return;
+  if(repairSite(cell.x,cell.y)){closeInspector();selected=cell;renderSelection();return;}
+  if(!repairMode)zoomAt(1.8,p.x,p.y);
+});
 // Two-finger pinch works in the same coordinate space as wheel zoom.
 field.addEventListener('touchstart',e=>{if(e.touches.length===2){cancelPointer();const[a,b]=e.touches,r=field.getBoundingClientRect();gesture={distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),x:(a.clientX+b.clientX)/2-r.left,y:(a.clientY+b.clientY)/2-r.top};}},{passive:true});
 field.addEventListener('touchmove',e=>{if(e.touches.length===2&&gesture){e.preventDefault();const[a,b]=e.touches,r=field.getBoundingClientRect(),dist=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),x=(a.clientX+b.clientX)/2-r.left,y=(a.clientY+b.clientY)/2-r.top;zoomAt(dist/gesture.distance,gesture.x,gesture.y);camera.x+=x-gesture.x;camera.y+=y-gesture.y;gesture={distance:dist,x,y};}},{passive:false});field.addEventListener('touchend',()=>gesture=null);
@@ -725,23 +878,24 @@ function seekClock(tick){
   try{
     const target=Math.max(0,Math.min(experimentHorizon,Math.round(tick)));
     engine=replay.seek(target);if(referenceReplay)referenceReplay.seek(target);
+    faultCursor=engine.halted?target:0;
     if(mode==='campaign'&&evidence&&engine.tick<=evidence.output.tick)clearEvidence();
     lastStepAt=performance.now();drawDirty=uiDirty=true;updateState();
   }
   catch(e){notify(e.message);}
 }
-function recordComparison() {
-  recordA=engine.outputs.slice();
-  recordB=referenceReplay?.engine.outputs.slice()??[];
-  recordThrough=engine.tick;
-  lastComparison=referenceReplay?observePair(engine,referenceReplay.engine,comparisonRule):null;
+function recordComparison(a=engine,b=referenceReplay?.engine,through=a.tick) {
+  recordA=a.outputs.slice();
+  recordB=b?.outputs.slice()??[];
+  recordThrough=through;
+  lastComparison=b?observePair(a,b,comparisonRule):null;
   const first=lastComparison?.first;
-  comparisonMarks=first?forensicMarks(engine,referenceReplay.engine,first):null;
+  comparisonMarks=first?forensicMarks(a,b,first):null;
 }
 function soundDivergence(){
   const first=lastComparison?.first;
-  if(first && instrument?.enabled && showComparison && !divergenceAnnounced){
-    foley.divergence({tick:first.observedAt,reason:first.reason,evidence:first,engines:{a:engine,b:referenceReplay.engine}});
+  if(first && soundEnabled && showComparison && !divergenceAnnounced){
+    foley.divergence({tick:first.observedAt,reason:first.reason,evidence:first,engines:{a:engine,b:referenceReplay.engine},clock:replay});
     divergenceAnnounced=true;
   }
 }
@@ -861,6 +1015,7 @@ function traceDivergence(branch){
   const rejoin=comparisonMarks?.operations?.[branch];
   evidence={...path,comparison:first,operation:rejoin?{event:rejoin,inputs:[]}:traceOperation(path.events),revealedAt:performance.now()};
   if(mode==='investigation'&&entry.comparison.matchLineage)recordCaseWitness();
+  if(!$('scope').classList.contains('expanded'))$('scope-toggle').click();
   renderEvidence();drawDirty=uiDirty=true;
 }
 function locateDivergenceOperation(){
@@ -872,7 +1027,7 @@ function locateDivergenceOperation(){
 }
 function dismissDivergence(){
   clearEvidence();
-  ($('scope').classList.contains('collapsed')?$('scope-toggle'):$('jump-divergence')).focus({preventScroll:true});
+  ($('scope').classList.contains('expanded')?$('jump-divergence'):$('scope-toggle')).focus({preventScroll:true});
 }
 function renderEvidence(){return panels.renderEvidence();}
 
@@ -891,20 +1046,29 @@ function acceptSpecimen(text){
   const effectiveHorizon=spec.horizon??Math.max(32,spec.cursor||0,...spec.inputs.map(e=>e.at+64));
   if(spec.cursor>100000||effectiveHorizon>100000||spec.inputs.some(e=>e.at>100000))throw Error(t('这份标本超过工作台 100000 拍范围，请使用 CLI 保留完整实验。',"This specimen runs beyond the 100,000-tick limit. Use the CLI for the full experiment."));
   loadEntry('sketch',null,{fresh:true});blueprint=copy(spec.blueprint);referenceBlueprint=spec.reference?copy(spec.reference):null;experimentInputs=copy(spec.inputs);comparisonRule=copy(spec.comparison);instrument=spec.instrument??null;restoreBoundProbes();experimentHorizon=effectiveHorizon;customExperimentTitle=spec.title;experimentNote=spec.note;
+  phasePreference=spec.instrument?.enabled??null;
   $('work-name').textContent=experimentTitle();$('description').textContent=spec.note?cardAbstract(spec.note):t('一份可重演的实验标本。每条轨迹都将由保存的网格重新产生。','Replay this specimen to regenerate its traces from the saved grid.');renderMetrics();renderInputs();renderSelection();resetEngine(true);fitView();persist();closeModal();runExperiment(false);seekClock(spec.cursor);
 }
 
 $('back-step').onclick=()=>seekClock(Math.max(0,engine.tick-1));$('time-cursor').oninput=e=>{const target=+e.target.value;clearTimeout(seekTimer);if(experimentHorizon>1500){$('cursor-readout').textContent=`${target} / ${experimentHorizon}`;seekTimer=setTimeout(()=>seekClock(target),60);}else seekClock(target);};
-$('edit-schedule').onclick=showSchedule;$('focus-cell').onclick=()=>focusSelected(true);$('next-activity').onclick=nextActivity;
+$('edit-schedule').onclick=showSchedule;$('focus-cell').onclick=()=>{if(quickSite){quickSite=null;$('quick-parts').hidden=true;renderSelection();}focusSelected(true);};$('next-activity').onclick=nextActivity;
 $('jump-divergence').onclick=()=>{if(evidence?.comparison)dismissDivergence();else traceDivergence();};
-$('pin-reference').onclick=()=>{referenceBlueprint=copy(blueprint);showComparison=true;resetEngine(true);persist();notify(t('对照已固定。修改后将从同一初态重演相同输入。',"Reference pinned. Replay after editing to compare both machines with the same inputs."));};
+$('pin-reference').onclick=()=>{
+  const tick=cursorTick();
+  referenceBlueprint=copy(blueprint);referenceReplay=new ReplaySession(referenceBlueprint,experimentInputs,replay.options);
+  referenceReplay.seek(tick);showComparison=true;divergenceAnnounced=wasDivergent=false;syncedAt=null;syncedMarks=null;
+  clearEvidence();recordComparison();syncInstrument();renderExperimentSummary();fitView();persist();
+  notify(t('已将当前蓝图固定为对照 B。','Current grid pinned as reference B.'),false);
+};
 for(const input of $('comparison-contract').querySelectorAll('[data-match]')){
   input.onchange=()=>{
     notify('',false);cancelProbe();
     comparisonRule={...comparisonContract(comparisonRule),[input.dataset.match]:input.checked};
-    divergenceAnnounced=false;evidence=null;
-    if(recordThrough>engine.tick)runExperiment(false);
-    else{recordComparison();renderEvidence();renderExperimentSummary();drawDirty=uiDirty=true;}
+    divergenceAnnounced=false;evidence=null;syncedAt=null;syncedMarks=null;wasDivergent=false;
+    const cursor=cursorTick(),through=Math.max(recordThrough,cursor);
+    recordComparison(replay.seek(through),referenceReplay?.seek(through),through);
+    engine=replay.seek(cursor);referenceReplay?.seek(cursor);
+    renderEvidence();renderExperimentSummary();drawDirty=uiDirty=true;
     persist();
   };
 }
@@ -971,8 +1135,20 @@ $('speed').oninput=()=>{$('speed-label').textContent=`${speeds[+$('speed').value
 $('phase-view').onclick=()=>{
   if(!instrument?.bindings.length)return;
   instrument={...instrument,enabled:!instrument.enabled};
-  syncInstrument();if(instrument.enabled)foley.unlock();
-  resize();persist();
+  phasePreference=instrument.enabled;
+  syncInstrument();fitView();persist();
+};
+function renderSound(){
+  const button=$('sound-toggle');
+  button.classList.toggle('active',soundEnabled);
+  button.setAttribute('aria-pressed',String(soundEnabled));
+  button.title=soundEnabled?t('声景已开启 · 点击静音','Sound on · Mute'):t('声景已静音 · 点击开启','Sound muted · Enable');
+}
+$('sound-toggle').onclick=()=>{
+  soundEnabled=!soundEnabled;foley.setMuted(!soundEnabled);
+  if(soundEnabled)foley.unlock();
+  try{localStorage.setItem('rill-studio-sound',soundEnabled?'on':'off');}catch{}
+  renderSound();
 };
 $('undo').onclick=undo;$('redo').onclick=redo;$('guide').onclick=showGuide;$('import').onclick=()=>showTransfer(true);$('export').onclick=()=>showTransfer(false);$('trace-table').onclick=showTrace;$('new-sketch').onclick=()=>loadEntry('sketch',null);
 $('inspector-toggle').onclick=()=>setMobileInspector(!$('inspector').classList.contains('open'),true);
@@ -993,6 +1169,11 @@ document.addEventListener('keydown',e=>{
   else if((e.key==='Delete'||e.key==='Backspace')&&selected){e.preventDefault();checkpoint();if(commitCell(selected.x,selected.y,'erase'))afterEdit();else discardEdit();}
   else if(e.target===field&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){
     e.preventDefault();
+    const param=selectedTile();
+    if(!e.shiftKey&&parameterTypes.has(param?.type)&&editableSite(param.x,param.y)&&['ArrowUp','ArrowDown'].includes(e.key)){
+      changeParameter(param,(param.p??(param.type==='sieve'?2:1))+(e.key==='ArrowUp'?1:-1));
+      return;
+    }
     selected=selected||{x:0,y:0};
     const d={ArrowRight:0,ArrowDown:1,ArrowLeft:2,ArrowUp:3}[e.key];
     selected={x:Math.max(0,Math.min(blueprint.width-1,selected.x+DIRS[d][0])),y:Math.max(0,Math.min(blueprint.height-1,selected.y+DIRS[d][1]))};
@@ -1007,7 +1188,7 @@ document.addEventListener('keydown',e=>{
 
 export function bootStudio(){
   panels.bindActions();
-  applyTheme();
+  applyTheme();renderSound();
   const alternate=$('language-link');
   if(alternate)language={href:alternate.getAttribute('href'),lang:alternate.hreflang,label:alternate.getAttribute('aria-label'),text:alternate.textContent};
   const toggleTheme=()=>{theme=theme==='paper'?'dark':'paper';applyTheme();home.updateTheme();};
@@ -1025,11 +1206,21 @@ export function bootStudio(){
   $('repair-toggle').onclick=()=>{if(repairMode){repairMode=false;currentTool='select';if(mode==='master')$('description').textContent=isEnglish()?entryDescription():cardAbstract(entryDescription());closeInspector();renderToolbelt();panels.renderStage();resize();}else enterRepair();};
   $('close-cell').onclick=closeInspector;
   $('theme-toggle').onclick=toggleTheme;
-  document.addEventListener('pointerdown',e=>{if(onHome)return;foley.unlock();claimControl(!e.target.closest('#primary-action, #play'));},{passive:true,capture:true});
-  document.addEventListener('keydown',e=>{if(onHome)return;foley.unlock();if(e.code!=='Space'&&e.key!=='Tab')claimControl(!e.target.closest('#primary-action, #play'));if(e.key==='Escape'&&!$('modal').open){closeInspector();setMobileInspector(false,true);$('library').classList.remove('open');$('library-toggle').setAttribute('aria-expanded','false');}});
+  document.addEventListener('pointerdown',e=>{
+    if(onHome)return;
+    if(soundEnabled)foley.unlock();
+    const settings=$('instrument-settings');
+    if(settings.open&&!settings.contains(e.target))settings.open=false;
+    claimControl(!e.target.closest('#primary-action,#play,#field,#quick-parts,#cell-inspector,#comparison-contract'));
+  },{passive:true,capture:true});
+  document.addEventListener('keydown',e=>{if(onHome)return;if(soundEnabled)foley.unlock();if(e.code!=='Space'&&e.key!=='Tab')claimControl(!e.target.closest('#primary-action,#play,#field,#quick-parts,#cell-inspector,#comparison-contract'));if(e.key==='Escape'&&!$('modal').open){closeInspector();setMobileInspector(false,true);$('library').classList.remove('open');$('library-toggle').setAttribute('aria-expanded','false');}});
   globalThis.addEventListener('pagehide',()=>foley.silence());
   document.addEventListener('visibilitychange',()=>{if(document.hidden)foley.silence();});
   $('tab-specimens').onclick=showSpecimens;
+  $('tab-stage').onclick=()=>loadEntry('stage',STAGE_INSTRUMENTS[0]);
+  for(const button of $('stage-switch').querySelectorAll('[data-stage-kind]')){
+    button.onclick=()=>loadEntry('stage',STAGE_INSTRUMENTS.find(s=>s.stageKind===button.dataset.stageKind));
+  }
   $('tab-sketch').onclick=()=>loadEntry('sketch',null);
   for(const[id,nextMode,entries]of[['tab-investigations','investigation',CASES],['tab-campaign','campaign',LEVELS],['tab-masters','master',MASTERS]])$(id).onclick=()=>{
     if(mode!==nextMode){loadEntry(nextMode,entries[0]);return;}
@@ -1039,11 +1230,11 @@ export function bootStudio(){
   $('modal').addEventListener('close',()=>{$('tab-specimens').classList.remove('active');$('tab-specimens').setAttribute('aria-selected','false');if(blueprint)renderCatalog();});
   chronograph.bindNavigator({start:$('timeline-window-start'),end:$('timeline-window-end'),label:$('timeline-window')});
   $('timeline-fit').onclick=()=>chronograph.fit();$('timeline-zoom-in').onclick=()=>chronograph.zoom(.75);$('timeline-zoom-out').onclick=()=>chronograph.zoom(1.333);$('timeline-pan-left').onclick=()=>chronograph.pan(-.25);$('timeline-pan-right').onclick=()=>chronograph.pan(.25);
-  $('scope-toggle').onclick=()=>{const scope=$('scope');if(scope.classList.contains('collapsed')){scope.classList.remove('collapsed');$('scope-toggle').textContent='⌄';}else if(scope.classList.contains('expanded')){scope.classList.remove('expanded');scope.classList.add('collapsed');$('scope-toggle').textContent='⌃';}else{scope.classList.add('expanded');$('scope-toggle').textContent='—';}$('scope-toggle').setAttribute('aria-expanded',String(!scope.classList.contains('collapsed')));resize();};
+  $('scope-toggle').onclick=()=>{const expanded=$('scope').classList.toggle('expanded');$('scope-toggle').setAttribute('aria-expanded',String(expanded));$('scope-toggle').textContent=expanded?'⌄':'⌃';resize();};
   $('demo').onclick=()=>{experimentInputs=copy(demoEvents());experimentHorizon=(mode==='investigation'?entry.ordinaryBudget:entry?.budget)||160;inputsDirty=false;divergenceAnnounced=false;resetEngine(true);chronograph.fit();persist();renderExperimentSummary();notify(t('常规输入已复原。',"Sample inputs restored."));};
   $('scope-empty').hidden=true;
   const observer=new ResizeObserver(resize);
-  for(const element of document.querySelectorAll('#viewport,#timeline,#scope,#divergence-reading,#inspector,#transport,#toolbelt,#edit-bar,.work-title'))observer.observe(element);
+  for(const element of document.querySelectorAll('#viewport,#timeline,#scope,#divergence-reading,#inspector,#transport,#toolbelt,#edit-bar,.work-title,.stage-readout,#comparison-contract,.observation-tools'))observer.observe(element);
   globalThis.addEventListener('hashchange',applyLocation);
   globalThis.addEventListener('popstate',applyLocation);
   document.addEventListener('click',event=>{
@@ -1059,5 +1250,5 @@ export function bootStudio(){
   applyLocation();
   requestAnimationFrame(frame);
   // A read-only snapshot, never a backdoor for editing or simulated results.
-  globalThis.RILL_INSPECT=()=>({view:onHome?'home':'studio',mode,id:entry?.id,tick:engine?.tick,outputs:copy(engine?.outputs||[]),faults:copy(engine?.faults||[]),cells:blueprint?.cells.length,selected:copy(selected),tool:currentTool,verifying,history:undoStack.length,inputs:copy(experimentInputs),horizon:experimentHorizon,cursor:engine?.tick,comparison:copy(lastComparison),instrument:copy(instrument),phase:copy(currentPhase()),contract:comparisonContract(comparisonRule),forensicMarks:copy(comparisonMarks),reference:Boolean(referenceBlueprint),caseProgress:copy(caseProgress[entry?.id]||{}),evidence:evidence?{complete:evidence.complete,count:evidence.events.length}:null,lastVerification:copy(lastVerification),replay:replay?.stats?.(),rendering:renderingReport(),studio:{version:globalThis.RILL_VERSION,introActive,running,trial:copy(currentTrial()),firstDropGuide:fieldRender.firstDropGuide,cameraFitted,pendingSourceCount:fieldRender.pendingSourceCount||0,theme,stage:document.body.dataset.stage,repairMode,muted:!instrument?.enabled,timelineWindow:chronograph.window(),timelineHits:chronograph.hits(),timelineRows:chronograph.rows(),camera:copy(camera),sceneRect:copy(layout.scene),layout:copy(layout),outputHits:copy(fieldRender.outputHits),portLabels:copy(fieldRender.portLabels||[]),audio:foley.stats()}});
+  globalThis.RILL_INSPECT=()=>({view:onHome?'home':'studio',mode,id:entry?.id,tick:cursorTick(),outputs:copy(engine?.outputs||[]),referenceOutputs:copy(referenceReplay?.engine.outputs||[]),cellsDetail:copy(blueprint?.cells||[]),faults:copy(engine?.faults||[]),cells:blueprint?.cells.length,selected:copy(selected),tool:currentTool,verifying,history:undoStack.length,inputs:copy(experimentInputs),horizon:experimentHorizon,cursor:cursorTick(),comparison:copy(lastComparison),instrument:copy(instrument),phase:copy(currentPhase()),contract:comparisonContract(comparisonRule),forensicMarks:copy(comparisonMarks),reference:Boolean(referenceBlueprint),caseProgress:copy(caseProgress[entry?.id]||{}),evidence:evidence?{complete:evidence.complete,count:evidence.events.length}:null,lastVerification:copy(lastVerification),replay:replay?.stats?.(),rendering:renderingReport(),studio:{version:globalThis.RILL_VERSION,stageKind:entry?.stageKind,lastEdit:copy(lastEdit),rendered:copy({stage:fieldRender.stage,phase:fieldRender.phase,lineages:fieldRender.lineages,droplets:fieldRender.droplets,frames:fieldRender.frames,syncFlash:fieldRender.syncFlash,parameterHits:fieldRender.parameterHits,circuitBounds:fieldRender.circuitBounds}),introActive,running,trial:copy(currentTrial()),firstDropGuide:fieldRender.firstDropGuide,cameraFitted,pendingSourceCount:fieldRender.pendingSourceCount||0,theme,stage:document.body.dataset.stage,repairMode,muted:!soundEnabled,timelineWindow:chronograph.window(),timelineHits:chronograph.hits(),timelineRows:chronograph.rows(),camera:copy(camera),sceneRect:copy(layout.scene),layout:copy(layout),outputHits:copy(fieldRender.outputHits),portLabels:copy(fieldRender.portLabels||[]),audio:foley.stats()}});
 }

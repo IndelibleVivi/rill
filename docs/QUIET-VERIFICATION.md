@@ -10,12 +10,15 @@ npm run verify:all
 npm run build
 npm run verify:build
 npm run test:browser
+python3 tools/v31-visual-audit.py
 ```
 
 - `npm test` 覆盖物理引擎、回放与对照、取证，以及相位和声景。声景测试用真实引擎事件驱动 Web Audio 替身，检查空载、实际抵达、两路音色映射、回放与改音、静音和分歧提示的调度。
 - `npm run verify:all` 实际执行大师机器、关卡和调查行为合同。合法的不同线路仍可通过。
 - `npm run verify:build` 检查中英文入口的标记、本地资源嵌入、应用脚本与 Worker 语法、版本和入口清单。
 - `npm run test:browser` 需要 Python Playwright 和 Chromium。它在桌面与窄屏检查网页入口，并从 `file://` 启动离线版。脚本支持用 `--dist` 指定构建目录，以及用 `--browser` 指定 Chromium 可执行文件。
+
+`tools/v31-visual-audit.py` 从中英离线文件操作三台仪器，也核对网页根入口。它测量遮挡矩形的并集，读取实际 Canvas 像素，用原生鼠标拖拽与滚轮核对当前 tick、参数及相机。生成的六张截图和实测 JSON 在 `artifacts/v31-audit/`。可用 `--browser` 指定 Playwright 的 Chromium headless shell。
 
 ### 补充检查
 

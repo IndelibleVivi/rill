@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="paper" data-entry="home">
+<html lang="zh-CN" data-theme="paper" data-entry="studio">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -8,25 +8,27 @@
   <title>RILL — Quiet Architecture</title>
   <link rel="stylesheet" href="style.css">
 </head>
-<body data-editing="true" data-mode="campaign">
+<body data-editing="false" data-mode="stage">
   <div id="home-root" hidden></div>
   <div id="app" hidden>
-    <header class="masthead" aria-label="RILL 工作室">
-      <div class="brand" data-audit-occluder="brand">
+    <header class="masthead" aria-label="RILL 工作室" data-audit-occluder="masthead">
+      <div class="brand">
         <button id="library-toggle" class="icon-button" title="打开或收起目录" aria-label="打开或收起机器目录" aria-expanded="false"><span aria-hidden="true">☰</span></button>
         <a class="wordmark" id="studio-home" href="#home" aria-label="RILL Home">RILL<span class="brand-drop">·</span></a>
       </div>
       <nav class="top-nav" aria-label="工作室模式" data-audit-occluder="navigation">
-        <button id="tab-campaign" class="active" aria-current="page">六关启蒙</button>
+        <button id="tab-stage" class="active" aria-current="page">仪器台</button>
+        <button id="tab-campaign">六关启蒙</button>
         <button id="tab-investigations">迟到的证词</button>
         <button id="tab-masters">大师图鉴</button>
         <button id="tab-sketch">空白台</button>
       </nav>
-      <div class="header-utilities" data-audit-occluder="utilities">
-        <a id="language-link" class="language-link" href="en.html" hreflang="en" title="Play in English" aria-label="Play in English">EN</a>
+      <div class="header-utilities">
+        <button id="sound-toggle" class="sound-button" aria-pressed="true" title="开关计算声景"><span>声景</span><span aria-hidden="true">♪</span></button>
         <button id="tab-specimens" class="archive-button" title="实验标本、蓝图与存档" aria-label="档案工具">档案</button>
         <button id="theme-toggle" class="icon-button" title="切换深夜观测室" aria-label="切换深夜观测室" aria-pressed="false">◐</button>
         <button id="guide" class="icon-button" title="工作室手册" aria-label="工作室手册">?</button>
+        <a id="language-link" class="language-link" href="en.html" hreflang="en" title="Play in English" aria-label="Play in English">EN</a>
       </div>
     </header>
     <div class="workbench">
@@ -38,38 +40,65 @@
       </aside>
       <main class="desk">
         <section class="viewport" id="viewport" aria-label="二维计算网格">
-          <div id="work-plate" class="drawing-plane" aria-hidden="true" hidden></div>
           <canvas id="field" tabindex="0" role="application" aria-label="RILL 空间编程网格。点击元件检查，点击输出追踪来处。方向键移动焦点；Enter 放置元件；R 旋转；Delete 删除；F 适配视野。"></canvas>
+          <div id="quick-parts" class="quick-parts" role="group" aria-label="快速替换元件" hidden data-audit-occluder="quick-parts"></div>
           <div class="field-hint" id="field-hint">一滴信号，一段可追溯的旅程。</div>
           <div id="material-hint" class="material-hint" role="status" aria-live="off" hidden data-audit-occluder="hover-hint"></div>
           <div class="fault-banner" id="fault-banner" hidden role="alert"></div>
         </section>
-        <div class="work-notes">
-          <section class="work-title" data-audit-occluder="title">
-            <div class="work-heading"><div class="eyebrow" id="work-kicker">FIRST CONTACT / 01</div><a class="work-index" id="work-index" href="#play"></a></div>
-            <h1 id="work-name">曲折的第一滴</h1>
-            <div class="work-metrics"><span><b id="area-metric">2</b> <small>枚元件</small></span><span><b id="bounds-metric">15 × 8</b> <small>空间</small></span><span class="title-rule"></span><span class="coordinate" id="coordinates" hidden></span></div>
-            <div class="experiment-bar" data-audit-occluder="branch-legend"><div class="branch-legend"><span class="branch-a">A <span>手中机器</span></span><span class="branch-b" id="reference-legend" hidden>B <span>行为对照</span></span></div><div class="branch-actions"><button id="pin-reference" title="固定当前蓝图为行为对照">固定对照</button><button type="button" id="pack-specimen" hidden>打包标本 ↗</button><button id="compare-toggle" aria-pressed="true" title="显示或隐藏对照虚影">双轨</button></div></div>
-          </section>
-          <aside class="inspector" id="inspector" aria-label="案件档案卡" data-audit-occluder="case-card">
-            <div class="inspector-title"><span class="eyebrow">OBSERVATION / RILL</span><button id="inspector-close" class="mobile-inspector" aria-label="关闭案件卡">×</button></div><p class="machine-description" id="description"></p><div class="mission-box" id="mission-box" hidden></div><section id="case-dossier" class="case-dossier" hidden></section>
-            <details id="trial-inputs"><summary>试跑输入</summary><section class="experiment-inputs"><header><h2>输入</h2><button id="edit-schedule" class="text-button">时序</button><button id="demo" class="text-button" title="恢复常规样例">复原</button></header><div id="schedule-summary" class="schedule-summary"></div><div id="input-controls"></div><button id="inject" class="wide-button">发射一帧</button><p class="quiet-note" id="input-note">数值可以拖动，也可以直接输入。</p></section></details>
-            <fieldset id="comparison-contract" class="contract-controls" hidden>
-              <legend>比较合同</legend>
-              <label><input type="checkbox" data-match="matchValue" checked>数值</label>
-              <label><input type="checkbox" data-match="matchTick">时刻</label>
-              <label><input type="checkbox" data-match="matchLineage">来源谱系</label>
-              <button id="probe-divergence" type="button" class="text-button">寻找反例 ↗</button>
+        <div class="work-head">
+          <div class="work-notes">
+            <section class="work-title" data-audit-occluder="title">
+              <div class="work-heading"><div class="eyebrow" id="work-kicker"></div><a class="work-index" id="work-index" href="#play"></a></div>
+              <h1 id="work-name">同值之证</h1>
+              <div class="title-detail">
+                <div class="work-metrics"><span><b id="area-metric">2</b> <small>枚元件</small></span><span><b id="bounds-metric">15 × 8</b> <small>空间</small></span><span class="coordinate" id="coordinates" hidden></span></div>
+                <div class="title-actions">
+                  <button id="inspector-toggle" class="notes-toggle" aria-controls="inspector" aria-expanded="false">笔记</button>
+                  <button id="primary-action" class="primary-action" hidden>检验本关</button>
+                </div>
+              </div>
+            </section>
+            <aside class="inspector" id="inspector" aria-label="案件档案卡" data-audit-occluder="case-card">
+              <div class="inspector-title"><span class="eyebrow">OBSERVATION / RILL</span><button id="inspector-close" class="icon-button" aria-label="关闭笔记">×</button></div><p class="machine-description" id="description"></p><div class="mission-box" id="mission-box" hidden></div><section id="case-dossier" class="case-dossier" hidden></section>
+              <details id="trial-inputs"><summary>试跑输入</summary><section class="experiment-inputs"><header><h2>输入</h2><button id="edit-schedule" class="text-button">时序</button><button id="demo" class="text-button" title="恢复常规样例">复原</button></header><div id="schedule-summary" class="schedule-summary"></div><div id="input-controls"></div><button id="inject" class="wide-button">发射一帧</button><p class="quiet-note" id="input-note">数值可以拖动，也可以直接输入。</p></section></details>
+              <div class="experiment-bar"><div class="branch-actions"><button id="pin-reference" title="固定当前蓝图为行为对照">固定对照</button><button type="button" id="pack-specimen" hidden>打包标本 ↗</button></div></div>
               <output id="contract-note" class="quiet-note" role="status"></output>
-              <output id="probe-result" class="quiet-note" role="status"></output>
-            </fieldset>
-            <details id="instrument-settings" class="instrument-settings" hidden>
-              <summary>声部映射</summary><div class="instrument-bindings"></div>
-              <label>音高<select id="pitch-mode"><option value="channel">按声部</option><option value="value">按值模五</option></select></label>
-            </details>
-            <div class="primary-loop"><span id="stage-caption">连一条路，让珠滴抵达。</span><div class="stage-footer"><span id="studio-progress">观察 · 来处 · 检修</span><button id="repair-toggle" class="text-button">进入检修</button></div></div>
-            <details class="case-extras"><summary>档案与读数 <span aria-hidden="true">＋</span></summary><div class="case-extras-body"><section id="evidence-panel" class="evidence-panel" hidden></section><section class="readings-section"><header><h2>出口读数</h2><span class="muted mono" id="output-count">0</span></header><div id="output-readings" class="output-readings"><span class="muted">尚无信号到达</span></div></section></div></details>
-          </aside>
+              <div class="primary-loop"><span id="stage-caption">连一条路，让珠滴抵达。</span><div class="stage-footer"><span id="studio-progress">观察 · 来处 · 检修</span><button id="repair-toggle" class="text-button">进入检修</button></div></div>
+              <details class="case-extras"><summary>档案与读数 <span aria-hidden="true">＋</span></summary><div class="case-extras-body"><section id="evidence-panel" class="evidence-panel" hidden></section><section class="readings-section"><header><h2>出口读数</h2><span class="muted mono" id="output-count">0</span></header><div id="output-readings" class="output-readings"><span class="muted">尚无信号到达</span></div></section></div></details>
+            </aside>
+          </div>
+          <div class="observation-rack">
+            <div class="stage-readout">
+              <div class="stage-choices" id="stage-switch" role="group" aria-label="切换仪器" data-audit-occluder="stage-switch">
+                <button type="button" data-stage-kind="twin" aria-pressed="true">同值之证</button>
+                <button type="button" data-stage-kind="tides" aria-pressed="false">三重潮汐</button>
+                <button type="button" data-stage-kind="silent" aria-pressed="false">静默之井</button>
+              </div>
+              <output id="stage-status" role="status" hidden data-audit-occluder="stage-status"></output>
+            </div>
+            <div class="observation-tools" data-audit-occluder="observation-controls">
+              <div class="observation-views" role="group" aria-label="画布视图">
+                <button id="compare-toggle" aria-pressed="true" title="显示或隐藏对照虚影">双轨</button>
+                <button id="view-probe" aria-pressed="false">探针</button>
+                <button id="phase-view" aria-pressed="true" title="相位投影">相位</button>
+                <details id="instrument-settings" class="instrument-settings">
+                  <summary>声部</summary>
+                  <div class="instrument-settings-body" data-audit-occluder="voices"><div class="instrument-bindings"></div>
+                    <label>音高<select id="pitch-mode"><option value="channel">按声部</option><option value="value">按值模五</option></select></label>
+                  </div>
+                </details>
+              </div>
+            </div>
+          </div>
+          <fieldset id="comparison-contract" class="contract-controls" aria-label="比较合同" data-audit-occluder="comparison-contract">
+            <div class="branch-legend"><span class="branch-a">A <span>手中机器</span></span><span class="branch-b" id="reference-legend" hidden>B <span>行为对照</span></span></div>
+            <label><input type="checkbox" data-match="matchValue" checked><span>数值</span></label>
+            <label><input type="checkbox" data-match="matchTick"><span>时刻</span></label>
+            <label><input type="checkbox" data-match="matchLineage" checked><span>来源谱系</span></label>
+            <button id="probe-divergence" type="button" class="text-button" title="寻找反例" aria-label="寻找反例">找反例</button>
+            <output id="probe-result" class="quiet-note" role="status" data-audit-occluder="probe-result"></output>
+          </fieldset>
         </div>
         <div id="work-console">
           <div id="build-dock">
@@ -80,19 +109,18 @@
             <div class="toolbelt" id="toolbelt" role="group" aria-label="建造工具与材料" data-audit-occluder="materials"></div>
           </div>
           <div id="transport" class="transport" data-audit-occluder="transport" aria-label="运行与检验">
-            <div class="transport-view"><div class="field-toggles" role="group" aria-label="画布视图" data-audit-occluder="view-tools"><button id="phase-view" aria-pressed="false" title="相位投影与计算声景">相位与声景</button><button id="heat" aria-pressed="false">热力</button><button id="labels" aria-pressed="true" class="active">标记</button><button id="focus-cell" title="放大选中的元件">局部</button><button id="fit" title="适配所有元件 · F">全景</button><button id="view-probe" aria-pressed="false">探针</button></div><div class="zoom-controls" data-audit-occluder="zoom"><button id="zoom-out" aria-label="缩小">−</button><span id="zoom-label">100%</span><button id="zoom-in" aria-label="放大">＋</button></div></div>
+            <div class="transport-view"><div class="field-toggles" role="group" aria-label="画布视图"><button id="heat" aria-pressed="false">热力</button><button id="labels" aria-pressed="true" class="active">标记</button><button id="focus-cell" title="放大选中的元件">局部</button><button id="fit" title="适配所有元件 · F">全景</button></div><div class="zoom-controls"><button id="zoom-out" aria-label="缩小">−</button><span id="zoom-label">100%</span><button id="zoom-in" aria-label="放大">＋</button></div></div>
             <div class="transport-main">
-              <button id="play" class="play-button">运行</button><button id="primary-action" class="primary-action">检验本关</button>
+              <button id="play" class="play-button">运行</button>
               <button id="reset" class="transport-button" title="复位" aria-label="复位">↺</button><button id="back-step" class="transport-button" title="回溯一拍 · ," aria-label="回溯一拍">│◃</button><button id="step" class="transport-button" title="单步 · ." aria-label="单步">⏭︎</button>
             </div>
             <div class="transport-meta">
               <div class="field-state"><span id="run-state" class="state-indicator">READY</span><span id="tick-label">T 000000</span></div>
               <label class="speed-control"><span id="speed-label">8 Hz</span><input id="speed" type="range" min="0" max="6" step="1" value="2" aria-label="播放速度"></label>
-              <button id="inspector-toggle" class="mobile-inspector" aria-controls="inspector" aria-expanded="false">案件</button>
             </div>
           </div>
           <section class="scope" id="scope" aria-label="Chronograph 时序仪" data-audit-occluder="chronograph">
-            <header><div class="scope-heading"><button id="scope-toggle" aria-label="收起或展开时序仪" aria-expanded="true" title="收起或展开时序仪">⌄</button><span class="eyebrow">CHRONOGRAPH</span><span class="scope-subtitle" id="comparison-label">拖动菱形，改变一滴的到达时刻</span></div><div class="timeline-view-controls"><button id="timeline-pan-left" aria-label="时间视窗向前移动" title="视窗向前">‹</button><button id="timeline-zoom-out" aria-label="缩小时序图" title="缩小">−</button><button id="timeline-fit" title="贴合本次实验的有效观察范围"><span id="timeline-window">T 0—16</span></button><button id="timeline-zoom-in" aria-label="放大时序图" title="放大">＋</button><button id="timeline-pan-right" aria-label="时间视窗向后移动" title="视窗向后">›</button><button id="trace-table" title="查看精确读数">读数 ↗</button></div></header>
+            <header><div class="scope-heading"><button id="scope-toggle" aria-label="收起或展开时序仪" aria-expanded="false" aria-controls="timeline" title="收起或展开时序仪">⌃</button><span class="eyebrow">CHRONOGRAPH</span><span class="scope-subtitle" id="comparison-label">拖动菱形，改变一滴的到达时刻</span></div><div class="timeline-view-controls"><button id="timeline-pan-left" aria-label="时间视窗向前移动" title="视窗向前">‹</button><button id="timeline-zoom-out" aria-label="缩小时序图" title="缩小">−</button><button id="timeline-fit" title="贴合本次实验的有效观察范围"><span id="timeline-window">T 0—16</span></button><button id="timeline-zoom-in" aria-label="放大时序图" title="放大">＋</button><button id="timeline-pan-right" aria-label="时间视窗向后移动" title="视窗向后">›</button><button id="trace-table" title="查看精确读数">读数 ↗</button></div><label class="observation-bound" title="执行到此游标，观察此前的事件"><span>观察至 T</span><input id="observation-horizon" type="number" min="1" max="100000" step="1" inputmode="numeric" value="160"></label></header>
             <section id="divergence-reading" class="divergence-reading" aria-label="分歧读数" hidden>
               <div class="divergence-values" role="group" aria-label="两路输出">
                 <div class="divergence-output"><span id="divergence-port" class="divergence-port"></span><small id="divergence-ordinal"></small></div>
@@ -106,7 +134,6 @@
             <div class="timeline-navigator">
               <label class="timeline-bound">视窗起点<input id="timeline-window-start" type="range" min="0" max="160" value="0" step="1"></label>
               <label class="timeline-bound">视窗终点<input id="timeline-window-end" type="range" min="0" max="160" value="16" step="1"></label>
-              <label class="observation-bound" title="执行到此游标，观察此前的事件">观察至 T<input id="observation-horizon" type="number" min="1" max="100000" step="1" inputmode="numeric" value="160"></label>
             </div>
             <div class="replay-controls"><button id="jump-divergence" aria-controls="divergence-reading" disabled>↗ 首次分歧</button><input id="time-cursor" type="range" min="0" max="160" value="0" step="1" aria-label="回溯到周期"><output id="cursor-readout">0 / 160</output><button id="next-activity" title="停在选中格的下一次真实活动">下一活动 →</button></div>
             <section id="trial-reading" class="trial-reading" aria-label="试跑读数" hidden>

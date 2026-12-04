@@ -75,10 +75,18 @@ function forensicLanes(state) {
 /** DOM-free painting used unchanged by the browser and the static-frame audit. */
 export function renderChronograph(ctx,{width,height,state,view,theme='paper'}){
   const p=getPalette(theme);
-  const lanes=forensicLanes(state),available=Math.max(1,height-20-lanes.length*13);
-  const hits=[],rows=chronographRows(state,Math.max(4,Math.floor((available+1)/13))),rowH=Math.min(23,available/Math.max(rows.length,1));
+  const compact=height<=76,lanes=compact?[]:forensicLanes(state);
+  const available=Math.max(1,height-20-lanes.length*13);
+  const allRows=chronographRows(state,Math.max(4,Math.floor((available+1)/13)));
+  // The thin rail shows the audible outlets. Expanding it restores every input,
+  // probe and forensic event with its original interaction target.
+  const outputs=allRows.filter(r=>r.kind==='output'||r.kind==='probe');
+  const rows=compact?(outputs.length?outputs:allRows).slice(0,Math.max(1,Math.floor(available/11))):allRows;
+  const hits=[],rowH=Math.min(23,available/Math.max(rows.length,1));
   ctx.clearRect(0,0,width,height);ctx.font='10px ui-monospace, monospace';ctx.textBaseline='middle';
-  const px=t=>tickToX(t,view,width),step=tickStep(view.end-view.start);
+  const px=t=>tickToX(t,view,width),span=view.end-view.start;
+  const tickCapacity=Math.max(2,Math.min(8,Math.floor((width-83)/28)));
+  const step=tickStep(span*8/tickCapacity);
   for(let t=Math.ceil(view.start/step)*step;t<=view.end;t+=step){const x=px(t);ctx.strokeStyle=p.grid;ctx.lineWidth=.7;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,height-15);ctx.stroke();ctx.fillStyle=p.muted;ctx.textAlign='center';ctx.fillText(String(t),x,height-6);}
   for(let i=0;i<rows.length;i++){
     const row=rows[i],y=9+i*rowH,color=row.branch==='b'||row.active?p.blue:row.kind==='input'?p.brass:p.ink;
@@ -129,7 +137,7 @@ export function renderChronograph(ctx,{width,height,state,view,theme='paper'}){
   return {hits,rows:rows.map(({label,kind,branch,active})=>({label,kind,branch,active}))};
 }
 
-export function createChronograph({canvas,getState,onSeek,onInputChange,onTrace,onDirty}){
+export function createChronograph({canvas,getState,onSeek,onInputChange,onTrace,onHover,onDirty}){
   const ctx=canvas.getContext('2d');let view={start:0,end:16},automatic=true,hits=[],rows=[],drag=null,navigator=null,traceRows=-1;
   function bounds(){
     const s=getState(),a=s.recordThrough?s.recordA:s.engine?.outputs;
@@ -166,6 +174,7 @@ export function createChronograph({canvas,getState,onSeek,onInputChange,onTrace,
     else onSeek(Math.min(100000,xToTick(x,view,r.width)));
   });
   canvas.addEventListener('pointermove',e=>{const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;if(!drag){const hit=hitAt(x,y);canvas.style.cursor=hit?.kind==='input'?'grab':hit?'pointer':'crosshair';
+    onHover?.(hit?.kind==='output'?hit:null);
     if(hit?.kind==='probe'){
       const values=hits.filter(h=>h.kind==='probe'&&h.x===hit.x&&h.y===hit.y).map(h=>h.event.value);
       canvas.title=`${t('探针','Probe')} ${hit.event.x},${hit.event.y} · ${values.join(' / ')} · T ${hit.tick}`;
@@ -183,6 +192,7 @@ export function createChronograph({canvas,getState,onSeek,onInputChange,onTrace,
   canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);
   canvas.addEventListener('wheel',e=>{e.preventDefault();const r=canvas.getBoundingClientRect();if(e.shiftKey)pan(Math.sign(e.deltaY)*.1);else zoom(Math.exp(e.deltaY*.002),Math.max(0,Math.min(1,(e.clientX-r.left-65)/(r.width-83))));},{passive:false});
   canvas.addEventListener('keydown',e=>{if(['+','=','-','ArrowLeft','ArrowRight','Home'].includes(e.key)){e.preventDefault();e.stopPropagation();if(e.key==='Home')fit();else if(e.key==='ArrowLeft')pan(-.15);else if(e.key==='ArrowRight')pan(.15);else zoom(e.key==='-'?1.25:.8);}});
+  canvas.addEventListener('pointerleave',()=>onHover?.(null));
   function bindNavigator({start,end,label}){navigator={start,end,label};start.oninput=()=>setWindow(Math.min(+start.value,view.end-4),view.end);end.oninput=()=>setWindow(view.start,Math.max(+end.value,view.start+4));}
   return {draw,fit,zoom,pan,setWindow,bindNavigator,window:()=>({...view,automatic}),hits:()=>hits.map(h=>({...h})),rows:()=>rows.map(row=>({...row}))};
 }

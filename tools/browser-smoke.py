@@ -39,6 +39,29 @@ def check_view(page, locale, root):
         ), f"{page.url}: Chinese copy in the visible English view"
 
 
+def check_default_stage(page, locale):
+    check_view(page, locale, "#app")
+    page.wait_for_function("RILL_INSPECT().mode === 'stage' && RILL_INSPECT().studio.stageKind === 'twin'")
+    expect(page.locator('[data-stage-kind="twin"]')).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#field")).to_be_visible()
+
+
+def open_scope(page):
+    toggle = page.locator("#scope-toggle")
+    if toggle.get_attribute("aria-expanded") != "true":
+        toggle.click()
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    expect(page.locator("#timeline")).to_be_visible()
+
+
+def open_notes(page):
+    toggle = page.locator("#inspector-toggle")
+    if toggle.get_attribute("aria-expanded") != "true":
+        toggle.click()
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    expect(page.locator("#inspector")).to_be_visible()
+
+
 def check_workbench(page, locale):
     check_view(page, locale, "#app")
     expect(page.locator("#field")).to_be_visible()
@@ -66,6 +89,8 @@ def check_workbench(page, locale):
     expect(tick).to_have_text("T 000000")
     step.click()
     expect(tick).to_have_text("T 000001")
+    if not page.locator("#back-step").is_visible():
+        open_scope(page)
     page.locator("#back-step").click()
     expect(tick).to_have_text("T 000000")
 
@@ -138,6 +163,8 @@ def check_web(browser, base, viewport, locale, file, screenshots):
     try:
         page, errors = new_page(context, (f"{base}/", "blob:", "data:"))
         page.goto(f"{base}/{file}")
+        check_default_stage(page, locale)
+        page.locator("#studio-home").click()
         check_home(page, locale)
         capture(page, screenshots, f"{locale}-home-{viewport['width']}")
 
@@ -225,6 +252,7 @@ def check_public_case(page, locale, url, example, screenshots=None):
     page.wait_for_function("RILL_INSPECT().comparison?.first?.reason === 'lineage'")
     expect(toast).not_to_contain_text(agreement)
     assert not page.evaluate("RILL_INSPECT().caseProgress.witness ?? null")
+    open_scope(page)
     page.locator("#jump-divergence").click()
     diff = page.locator("#divergence-reading")
     expect(diff).to_be_visible()
@@ -268,6 +296,7 @@ def check_public_case(page, locale, url, example, screenshots=None):
 
     page.goto(f"{url}#explore/lab")
     page.wait_for_function("RILL_INSPECT().mode === 'sketch' && RILL_INSPECT().cells === 0")
+    open_notes(page)
     page.locator("#pack-specimen").click()
     check_view(page, locale, "#modal")
     empty = download_json(page, "#download-specimen")
@@ -281,9 +310,10 @@ def check_public_case(page, locale, url, example, screenshots=None):
 
     page.locator("#instrument-settings summary").click()
     page.locator("#instrument-settings [data-pitch]").first.select_option("3")
-    page.locator("#phase-view").click()
+    expect(page.locator("#phase-view")).to_have_attribute("aria-pressed", "true")
     mapping = page.evaluate("RILL_INSPECT().instrument")
     assert mapping["enabled"] and {"port": "out", "pitch": 3} in mapping["bindings"]
+    open_notes(page)
     page.locator("#pack-specimen").click()
     check_view(page, locale, "#modal")
     title = "相同数值，保留来处" if locale == "zh-CN" else "Equal values, recorded roots"
@@ -305,6 +335,7 @@ def check_public_case(page, locale, url, example, screenshots=None):
 def check_observation(page, locale, base, file, screenshots):
     page.goto(f"{base}/{file}#play/investigations/05-returns")
     page.wait_for_function("RILL_INSPECT().id === '05-returns'")
+    open_scope(page)
     horizon = page.locator("#observation-horizon")
     expect(horizon).to_have_attribute("min", "1")
     expect(horizon).to_have_attribute("max", "100000")
@@ -372,6 +403,7 @@ def check_forensics(page, dist, locale):
 
     page.locator('[data-match="matchLineage"]').check()
     page.wait_for_function("RILL_INSPECT().comparison.first?.reason === 'lineage'")
+    open_scope(page)
     page.wait_for_function("""() => {
         const hits = RILL_INSPECT().studio.timelineHits;
         return ["a", "b"].every(branch =>
@@ -436,6 +468,7 @@ def check_forensics(page, dist, locale):
         {"x": 1, "y": 2, "type": "hold", "tick": 2,
          "waitingSides": [2], "missingSides": [3], "branch": "a"}
     ]
+    open_scope(page)
     page.locator("#jump-divergence").click()
     expect(page.locator("#divergence-b strong")).to_have_text("0")
     expect(page.locator("#divergence-a")).to_be_disabled()
@@ -482,10 +515,12 @@ def check_rhythm(page, locale, url, mobile):
     page.wait_for_function("RILL_INSPECT().id === 'rhythm'")
     assert page.evaluate("RILL_INSPECT().cells") == 33
     phase = page.locator("#phase-view")
+    sound = page.locator("#sound-toggle")
     page.locator("#reset").click()
     onset = len(oscillator_calls(page))
     expect(page.locator("#tick-label")).to_have_text("T 000000")
-    expect(phase).to_have_attribute("aria-pressed", "false")
+    expect(phase).to_have_attribute("aria-pressed", "true")
+    expect(sound).to_have_attribute("aria-pressed", "true")
     check_view(page, locale, "#app")
 
     page.locator("#view-probe").click()
@@ -503,7 +538,6 @@ def check_rhythm(page, locale, url, mobile):
     assert page.evaluate("RILL_INSPECT().instrument.pitchMode") == "value"
     pitch_mode.select_option("channel")
     pitch.select_option("3")
-    phase.click()
     expect(phase).to_have_attribute("aria-pressed", "true")
     assert len(oscillator_calls(page)) == onset == 0
     configured = page.evaluate("RILL_INSPECT().instrument")
@@ -537,7 +571,9 @@ def check_rhythm(page, locale, url, mobile):
     assert imported["instrument"] == configured
     assert imported["outputs"] == original
 
+    open_notes(page)
     page.locator("#pin-reference").click()
+    page.locator("#inspector-close").click()
     page.locator('[data-tool="select"]').click()
     click_cell(page, 5, 8)
     parameter = page.locator("#tile-param")
@@ -563,6 +599,14 @@ def check_rhythm(page, locale, url, mobile):
 
     phase.click()
     expect(phase).to_have_attribute("aria-pressed", "false")
+    expect(sound).to_have_attribute("aria-pressed", "true")
+    audio_before_hidden_dial = len(oscillator_calls(page))
+    page.locator("#field").focus()
+    step_to(page, 56)
+    assert len(oscillator_calls(page)) > audio_before_hidden_dial
+    assert page.evaluate("RILL_INSPECT().phase") == []
+    sound.click()
+    expect(sound).to_have_attribute("aria-pressed", "false")
     assert page.evaluate("RILL_INSPECT().studio.audio.activeVoices") == 0
     page.locator("#reset").click()
     expect(page.locator("#tick-label")).to_have_text("T 000000")
@@ -579,6 +623,7 @@ def check_rhythm(page, locale, url, mobile):
     without_dial = page.locator("#field").evaluate("canvas => canvas.toDataURL()")
     phase.click()
     expect(phase).to_have_attribute("aria-pressed", "true")
+    expect(sound).to_have_attribute("aria-pressed", "false")
     page.wait_for_function(
         "before => document.querySelector('#field').toDataURL() !== before", arg=without_dial
     )
@@ -595,6 +640,9 @@ def check_offline(browser, dist, viewport, mobile, locale, file):
             page, errors = new_page(context, (url, "blob:", "data:"))
             if scenario == "forensics":
                 page.goto(url)
+                check_default_stage(page, locale)
+                page.locator("#tab-campaign").click()
+                page.wait_for_function("RILL_INSPECT().id === '01-channel'")
                 check_workbench(page, locale)
                 check_forensics(page, dist, locale)
             elif scenario == "rhythm":

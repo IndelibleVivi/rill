@@ -22,6 +22,14 @@ def wait_for_studio(page, case_id):
     )
 
 
+def enter_home_from_default_stage(page):
+    wait_for_studio(page, "twin-sevens")
+    assert page.evaluate("RILL_INSPECT().mode") == "stage"
+    page.locator("#studio-home").click()
+    page.locator("#home-view").wait_for()
+    assert page.evaluate("!RILL_INSPECT().studio.running")
+
+
 def wait_for_period(page, period):
     page.wait_for_function(
         "period => document.querySelector('#home-period').textContent === String(period)",
@@ -80,11 +88,13 @@ def inspect_home(browser, base, dist, output_dir):
       };
     })()""")
     page.goto(en)
+    enter_home_from_default_stage(page)
+    page.reload()  # A direct Home entry should not initialize a hidden workbench.
     page.locator("#home-view").wait_for()
     assert_loop_drawing(page)
     assert page.evaluate("RILL_INSPECT().view") == "home"
     assert not page.locator("#app").is_visible()
-    assert page.evaluate("RILL_INSPECT().tick === undefined")
+    assert page.evaluate("RILL_INSPECT().replay === undefined && RILL_INSPECT().tick === 0")
     assert page.locator("#home-period").inner_text() == "—"
     assert page.locator("#home-tick").inner_text() == "T0"
     assert page.evaluate("homeNotes.length") == 0
@@ -190,10 +200,12 @@ def inspect_home(browser, base, dist, output_dir):
     phone = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
     phone.on("pageerror", lambda error: errors.append(str(error)))
     phone.goto(zh)
-    phone.locator("#home-view").wait_for()
+    enter_home_from_default_stage(phone)
+    stage_tick = phone.evaluate("RILL_INSPECT().tick")
     assert phone.locator("#home-tick").inner_text() == "T0"
     phone.locator('[data-home-delay="4"]').click()
     wait_for_period(phone, 10)
+    assert phone.evaluate("RILL_INSPECT().tick") == stage_tick
     assert_site_fits(phone)
     assert_lineage_link(phone, "同值之证")
     phone.screenshot(path=str(output_dir / "home-zh-mobile.png"), full_page=True)
@@ -221,13 +233,17 @@ def inspect_home(browser, base, dist, output_dir):
 
     offline = (dist / "RILL-Studio-en.html").as_uri()
     page.goto(offline)
-    wait_for_studio(page, "01-channel")
-    page.locator("#studio-home").click()
-    page.locator("#home-view").wait_for()
+    enter_home_from_default_stage(page)
     assert_loop_drawing(page)
     page.locator("#home-run").click()
     wait_for_period(page, 7)
-    assert page.locator("#home-language").count() == 0
+    page.locator("#home-language").click()
+    page.wait_for_function("document.documentElement.lang === 'zh-CN' && location.hash === '#home'")
+    assert page.url == (dist / "RILL-Studio.html").as_uri() + "#home"
+    assert_loop_drawing(page)
+    page.locator("#home-language").click()
+    page.wait_for_function("document.documentElement.lang === 'en' && location.hash === '#home'")
+    assert page.url == offline + "#home"
     page.locator('.home-directory a[href="#play"]').click()
     page.locator('[data-chapter="investigation"]').click()
     page.locator("#play-enter").click()
@@ -242,7 +258,7 @@ def inspect_home(browser, base, dist, output_dir):
         "browser": browser.version,
         "loop": ["real periods 7, 10 and 13", "audible collector scheduling",
                  "mute and route silence", "pause and single-step"],
-        "entryPoints": ["bilingual web Home", f"{campaign_count}+{investigation_count} selectable Play stations",
+        "entryPoints": ["default Stage to bilingual web Home", f"{campaign_count}+{investigation_count} selectable Play stations",
                         f"{master_count} Masterworks with real preview", "Open Lab draft",
                         "Home link to Case 06", "specific investigation deep link", "offline Home and index"],
         "historyAndLocale": True,

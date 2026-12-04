@@ -1,10 +1,11 @@
 /** RILL Studio: a view of executed state. No simulation, DOM, timers or mutations. */
 import { DIRS } from '../engine.mjs';
 import { getPalette } from './themes.mjs';
-import { phaseReading } from './phase.mjs';
 import { occupiedBounds } from './layout.mjs';
 import { t } from './locale.mjs';
 import { selectedArbitration } from './evidence.mjs';
+import { drawPolar } from './polar.mjs';
+import { birthFrame, fieldMotion, stageEvidence } from './stage-evidence.mjs';
 
 const TAU = Math.PI * 2;
 const MONO = '"SFMono-Regular", Consolas, "Liberation Mono", "Noto Sans CJK SC", "PingFang SC", monospace';
@@ -13,6 +14,8 @@ const key = (x, y) => `${x},${y}`;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const circular = new Set(['source', 'sink', 'delay', 'stamp']);
 const pairedInputs = new Set(['fuse','hold','gate','clash']);
+const adjustable = new Set(['delay','sieve','stamp']);
+const fieldPigment = (m,p) => ({a:p.signal,b:p.blue,synced:m.theme==='dark'?'#87d9bd':'#087860'});
 
 export function binaryIngress(cell,queues) {
   if (!pairedInputs.has(cell?.type)) return [];
@@ -85,8 +88,8 @@ function drawGrid(ctx, m, p, bounds) {
   if (s>=15) {
     const x = c.x + minX * s, y = c.y + minY * s;
     const right = c.x + (maxX + 1) * s, bottom = c.y + (maxY + 1) * s;
-    ctx.strokeStyle=p.grid;ctx.globalAlpha=.42;ctx.lineWidth=.7;ctx.beginPath();
-    const interval=m.repairMode?5:1;
+    ctx.strokeStyle=p.grid;ctx.globalAlpha=m.mode==='stage'?.46:.42;ctx.lineWidth=.7;ctx.beginPath();
+    const interval=m.repairMode||m.mode==='stage'?5:1;
     for(let gx=Math.ceil(minX/interval)*interval;gx<=maxX+1;gx+=interval){
       const px=c.x+gx*s;ctx.moveTo(px,y);ctx.lineTo(px,bottom);
     }
@@ -159,16 +162,17 @@ function drawRail(ctx, cell, x, y, s, map, p, hovered) {
   }
 }
 
-function drawPlate(ctx, cell, x, y, s, p) {
-  const size = Math.max(13,s * .78), radius = size * .48;
+function drawPlate(ctx, cell, x, y, s, p, stage = false, hasHandle = false) {
+  const minSize=stage?7:13;
+  const size = Math.max(minSize,s * .78), radius = size * .48;
   ctx.fillStyle = p.plate;ctx.strokeStyle = p.outline;ctx.lineWidth = 1;
   if (circular.has(cell.type)) {
     circle(ctx,x,y,radius,true);circle(ctx,x,y,radius);
   } else {
     roundBox(ctx,x-size/2,y-size/2,size,size,0,true,true);
   }
-  drawMaterial(ctx,cell.type,x,y,Math.max(12,s * .73),cell.dir || 0,p.ink);
-  if (cell.p != null && s >= 23) {
+  drawMaterial(ctx,cell.type,x,y,Math.max(minSize-1,s * .73),cell.dir || 0,p.ink);
+  if (!hasHandle && cell.p != null && s >= 23) {
     const text = String(cell.p), fs = clamp(s * .25,9,12);ctx.font = `${fs}px ${MONO}`;
     const w = ctx.measureText(text).width + 7, bx = x + size * .20, by = y + size * .27;
     ctx.fillStyle = p.badge;ctx.strokeStyle = p.outline;ctx.lineWidth = .7;
@@ -253,7 +257,7 @@ function drawEvidence(ctx, m, p, now) {
   return reveal>0;
 }
 
-function drawForensicMarks(ctx,m,p) {
+function drawForensicMarks(ctx,m,p,curved=false) {
   if (m.drawing) return;
   const paired = m.showComparison && m.referenceEngine;
   const marks = paired ? m.forensicMarks : null;
@@ -268,7 +272,7 @@ function drawForensicMarks(ctx,m,p) {
     const seen = new Set();
     ctx.strokeStyle=color;ctx.globalAlpha=.68;ctx.lineWidth=clamp(s*.059,1.3,3);
     ctx.beginPath();
-    for (const event of marks?.paths[branch] ?? []) {
+    for (const event of curved?[]:marks?.paths[branch]??[]) {
       if (event.kind !== 'emit' || event.nx == null || event.ny == null) continue;
       const k=`${event.x},${event.y}>${event.nx},${event.ny}`;
       if (seen.has(k)) continue;
@@ -283,7 +287,7 @@ function drawForensicMarks(ctx,m,p) {
       const k = key(root.x,root.y), site = rootSites.get(k) ?? [];
       site.push(root);rootSites.set(k,site);
     }
-    for (const site of rootSites.values()) {
+    for (const site of curved&&(m.inspectedOutput||m.evidence)?[]:rootSites.values()) {
       const q=point(m,site[0].x,site[0].y);
       circle(ctx,q.x,q.y,s*(i?.49:.37));
       badges.push({q,sign,color,text:`${tag} ${site.map(root=>`${root.origin} · T${root.tick}`).join(' / ')}`});
@@ -378,6 +382,243 @@ function drawTrialFault(ctx,m,p){
   ctx.restore();
 }
 
+function fieldScene(m) {
+  return m.plate??m.sceneRect??{x:0,y:0,width:m.width,height:m.height};
+}
+
+const intersects = (a,b,gap=0) => a.x < b.x+b.width+gap && a.x+a.width+gap > b.x && a.y < b.y+b.height+gap && a.y+a.height+gap > b.y;
+const contains = (rect,q) => q.x>=rect.x && q.x<=rect.x+rect.width && q.y>=rect.y && q.y<=rect.y+rect.height;
+
+function placeInk(ctx,m,p,occupied,text,positions,color,size) {
+  const scene=fieldScene(m);
+  if (scene.width<30 || scene.height<23) return null;
+  ctx.font=`${size}px ${MONO}`;
+  const width=Math.min(scene.width-4,ctx.measureText(text).width+10);
+  for (const pos of positions) {
+    const x=clamp(pos.x,scene.x+width/2+2,scene.x+scene.width-width/2-2);
+    const y=clamp(pos.y,scene.y+11,scene.y+scene.height-11);
+    const rect={x:x-width/2,y:y-9,width,height:18};
+    if (occupied.some(other=>intersects(other,rect,2))) continue;
+    const box=label(ctx,text,x,y,'center',p,color,size,scene);
+    occupied.push(box);
+    return box;
+  }
+  return null;
+}
+
+function blendPigment(from,to,t) {
+  const mix=offset=>Math.round(parseInt(from.slice(offset,offset+2),16)*(1-t)+parseInt(to.slice(offset,offset+2),16)*t);
+  return `rgb(${mix(1)}, ${mix(3)}, ${mix(5)})`;
+}
+
+function drawStageLineages(ctx,m,pigment,paths,now) {
+  const both=paths.some(path=>path.branch==='a')&&paths.some(path=>path.branch==='b');
+  const synced=m.showComparison && m.lastComparison?.equal===true && Number.isFinite(m.syncedAt);
+  const mix=synced?(m.reducedMotion?1:clamp((now-m.syncedAt)/850,0,1)):0;
+  const eased=mix*(2-mix),scale=m.camera.scale;
+  const focus=m.inspectedOutput?.branch??m.evidence?.branch;
+  const drawn=[];
+  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+  // Start at the recorded capture and end at an input reached through its parent events.
+  for (const {branch,event,index,root,points} of paths) {
+    const sign=branch==='a'?-1:1,branchColor=pigment[branch];
+    const choice=root.port==='choice',lane=clamp(scale*.158,2.8,8.5)*(1-eased)*sign;
+    const projected=points.map((at,i)=>{
+      const q=point(m,at.x,at.y),prev=points[i-1],next=points[i+1];
+      if (!prev || !next) return q;
+      const dx=next.x-prev.x,dy=next.y-prev.y,distance=Math.hypot(dx,dy)||1;
+      return {x:q.x-lane*dy/distance,y:q.y+lane*dx/distance};
+    });
+    const start=projected[0],end=projected.at(-1),curves=[];
+    const color=eased===0?branchColor:eased===1?pigment.synced:blendPigment(branchColor,pigment.synced,eased);
+    const dash=branch==='b'&&eased<1?[clamp(scale*.15,4,8),clamp(scale*.10,3,6)]:[];
+    const emphasized=focus===branch;
+    ctx.strokeStyle=color;ctx.lineWidth=clamp(scale*(choice?.044:.070),choice?1.18:1.7,choice?2.15:3.4)+(emphasized?.65:0);
+    ctx.globalAlpha=(choice?.68:.94)*(focus&&!emphasized?.71:1);ctx.setLineDash(dash);
+    ctx.beginPath();ctx.moveTo(start.x,start.y);
+    for (let i=0;i<projected.length-1;i++) {
+      const from=projected[i],to=projected[i+1],before=projected[i-1]??from,after=projected[i+2]??to;
+      const control1={x:from.x+(to.x-before.x)*.19,y:from.y+(to.y-before.y)*.19};
+      const control2={x:to.x-(after.x-from.x)*.19,y:to.y-(after.y-from.y)*.19};
+      ctx.bezierCurveTo(control1.x,control1.y,control2.x,control2.y,to.x,to.y);
+      curves.push({control1,control2,to});
+    }
+    ctx.stroke();
+    drawn.push({branch,index,event,root:{origin:root.origin,port:root.port,tick:root.tick,x:root.x,y:root.y},start,end,curves,color,dash,emphasized});
+  }
+  ctx.restore();
+  return {lineages:drawn,convergence:synced&&both?mix:null,active:synced&&mix<1,syncMix:synced?mix:null};
+}
+
+function drawStageRoots(ctx,m,p,occupied,lineages) {
+  const s=m.camera.scale, scene=fieldScene(m);
+  const labels=[];
+  ctx.save();
+  for (const trace of lineages) {
+    const {branch,root,end:q,color}=trace;
+    if (!contains(scene,q)) continue;
+    const sign=branch==='a'?-1:1,distance=Math.max(14,s*.67),r=clamp(s*.52,5,33);
+    ctx.strokeStyle=color;ctx.lineWidth=1.25;ctx.setLineDash(trace.dash);
+    circle(ctx,q.x,q.y,r+(branch==='b'?2:0));
+    ctx.setLineDash([]);
+    const near=root.port==='choice'?{x:q.x+Math.max(45,s*.61+52),y:q.y+sign*11}:{x:q.x,y:q.y+sign*distance};
+    const placements=[near,{x:q.x,y:q.y+sign*(distance+19)},{x:q.x+Math.max(32,s),y:q.y+sign*distance},{x:q.x,y:q.y-sign*distance}];
+    const box=placeInk(ctx,m,p,occupied,`${branch.toUpperCase()} ${root.origin} · T${root.tick}`,placements,color,s<18?9:11);
+    if (!box) continue;
+    const target={x:clamp(q.x,box.x,box.x+box.width),y:clamp(q.y,box.y,box.y+box.height)};
+    const dx=target.x-q.x,dy=target.y-q.y,length=Math.hypot(dx,dy);
+    if (length>r+1) {
+      ctx.lineWidth=.75;ctx.strokeStyle=color;
+      line(ctx,[[q.x+dx*r/length,q.y+dy*r/length],[target.x,target.y]]);
+    }
+    labels.push({...box,origin:root.origin,branch});
+  }
+  ctx.restore();
+  return labels;
+}
+
+function parameterTiles(m,map) {
+  const twin=m.mode==='stage'&&m.entry?.stageKind==='twin';
+  const sites=twin?[map.get('8,5'),map.get('8,8')]:[];
+  for (const site of [m.hovered,m.selected]) if (site) sites.push(map.get(key(site.x,site.y)));
+  return [...new Set(sites)].filter(c=>adjustable.has(c?.type)&&c.p!=null);
+}
+
+function drawParameterHandles(ctx,m,p,occupied,tiles) {
+  const scene=fieldScene(m),s=m.camera.scale,hits=[];
+  ctx.save();
+  for (const tile of tiles) {
+    const q=point(m,tile.x,tile.y);
+    if (!contains(scene,q)) continue;
+    const twin=m.mode==='stage'&&m.entry?.stageKind==='twin'&&tile.x===8&&[5,8].includes(tile.y);
+    const selected=[m.hovered,m.selected].some(site=>site?.x===tile.x&&site?.y===tile.y);
+    const inner=s>=28,above=twin&&(inner?tile.y===8:tile.y===5);
+    const sign=above?-1:1,d=Math.max(16,s*.71);
+    const positions=[{x:q.x,y:q.y+sign*d},{x:q.x,y:q.y-sign*d},{x:q.x+d,y:q.y+sign*d},{x:q.x-d,y:q.y+sign*d}];
+    const box=placeInk(ctx,m,p,occupied,`p=${tile.p} ↕`,positions,selected?p.ink:p.muted,s<18?10:12);
+    if (!box) continue;
+    const x=box.x+box.width/2,y=box.y+box.height/2,dy=y-q.y;
+    ctx.strokeStyle=selected?p.ink:p.outline;ctx.lineWidth=selected?1.1:.75;
+    const edge=dy>0?box.y:box.y+box.height;
+    if (Math.abs(edge-q.y)>s*.35) line(ctx,[[q.x,q.y+Math.sign(dy)*s*.41],[x,edge]]);
+    ctx.strokeRect(box.x+.5,box.y+.5,box.width-1,box.height-1);
+    const restricted=['stage','investigation'].includes(m.mode);
+    const editable=restricted?(m.entry?.editable??[]).some(site=>site.x===tile.x&&site.y===tile.y):Boolean(m.repairMode);
+    hits.push({...box,cellX:tile.x,cellY:tile.y,p:tile.p,type:tile.type,editable});
+  }
+  ctx.restore();
+  return hits;
+}
+
+function drawTwinGuide(ctx,m,p,occupied,handles) {
+  const targets=handles.filter(handle=>handle.cellX===8&&[5,8].includes(handle.cellY));
+  if (!targets.length) return null;
+  const scene=fieldScene(m),s=m.camera.scale,{x,y}=point(m,8,8);
+  const inside=s>=28;
+  const guide=t('上下拖动调节延迟，把两滴 7 调回原序','Drag up or down to tune the delay and restore the order of the two 7s.',m.english);
+  ctx.font=`${s<18?9:11}px ${MONO}`;
+  // The nearer rail is three cells from the two vertically aligned handles.
+  const guideWidth=inside?6*s-24:scene.width-14;
+  const parts=ctx.measureText(guide).width>guideWidth
+    ?(m.english?['Drag up or down to tune the delay','and restore the order of the two 7s.']:['上下拖动调节延迟，','把两滴 7 调回原序'])
+    :[guide];
+  const y0=inside?y-1.5*s-(parts.length-1)*10:y+Math.max(47,s*1.45);
+  const lines=parts.map((text,i)=>placeInk(ctx,m,p,occupied,text,[{x,y:y0+20*i},{x,y:scene.y+scene.height-38+20*i}],p.muted,s<18?9:11)).filter(Boolean);
+  if (!lines.length) return null;
+  ctx.save();ctx.strokeStyle=p.outline;ctx.lineWidth=.7;ctx.globalAlpha=.72;
+  for (const handle of targets) {
+    const startX=handle.x+handle.width/2,by=handle.y+handle.height/2;
+    const box=lines.reduce((a,b)=>Math.abs(a.y-by)<Math.abs(b.y-by)?a:b);
+    const above=box.y>by,fromY=above?handle.y+handle.height:handle.y,toY=above?box.y:box.y+box.height;
+    if (inside || handle.cellY===8) {
+      const stopX=clamp(startX,box.x,box.x+box.width);
+      line(ctx,[[startX,fromY],[stopX,toY]]);
+    } else {
+      const routeX=handle.x-8;
+      line(ctx,[[handle.x,handle.y+handle.height/2],[routeX,handle.y+handle.height/2],[routeX,toY],[box.x,toY]]);
+    }
+  }
+  ctx.restore();
+  return {text:guide,lines};
+}
+
+function drawSyncPulse(ctx,m,pigment,ancestry,observed) {
+  const mix=ancestry?.syncMix;
+  const port=observed.a?.event.port;
+  if (mix==null || mix>=1 || !port || observed.b?.event.port!==port) return null;
+  const sink=m.blueprint.cells.find(cell=>cell.type==='sink'&&cell.label===port);
+  if (!sink) return null;
+  const q=point(m,sink.x,sink.y);
+  if (!contains(fieldScene(m),q)) return null;
+  ctx.save();ctx.strokeStyle=pigment.synced;ctx.globalAlpha=.77*(1-mix);ctx.lineWidth=1.6;
+  const radius=Math.max(5,m.camera.scale*(.49+.53*mix));
+  circle(ctx,q.x,q.y,radius);ctx.restore();
+  return {...q,radius,progress:mix,port};
+}
+
+function drawTwinScale(ctx,m,p,pigment,occupied,merge,now) {
+  if (!m.blueprint.cells.some(cell=>cell.x===12&&cell.y===5&&cell.type==='track')) return null;
+  const {x,y}=point(m,12,5),s=m.camera.scale;
+  if (!contains(fieldScene(m),{x,y})) return null;
+  const r=clamp(s*.29,5,19);
+  const elapsed=now-m.lastStepAt;
+  const pulse=merge.find(e=>e.event.tick===m.engine.tick-1);
+  const values=[...new Set(merge.map(item=>item.event.tick))].sort((a,b)=>a-b);
+  const active=Boolean(!m.reducedMotion&&pulse&&elapsed>=0&&elapsed<720);
+  const scaleY=y-Math.max(11,s*.39),punctuation=['12,5',...values.map(value=>`T${value}`)].join(' · ');
+  const rings=values.length?[1.1,1.43,1.82].map(factor=>r*factor):[];
+  ctx.save();ctx.strokeStyle=p.muted;ctx.lineWidth=.8;
+  line(ctx,[[x-r*.63,scaleY],[x+r*.63,scaleY]]);
+  for (const i of [-1,0,1]) {
+    const tickX=x+i*r*.63;
+    line(ctx,[[tickX,scaleY],[tickX,scaleY-(i===0?6:3)]]);
+  }
+  if (rings.length) {
+    ctx.strokeStyle=pigment[merge[0].branch];ctx.lineWidth=.9;
+    for (const [i,radius] of rings.entries()) {
+      ctx.globalAlpha=.49-i*.13;
+      circle(ctx,x,y,radius);
+    }
+  }
+  if (pulse) {
+    const age=active?elapsed/720:0;
+    ctx.globalAlpha=active?.88*(1-age):.4;
+    ctx.lineWidth=active?1.65:1;
+    ctx.strokeStyle=pigment[pulse?.branch??'a'];
+    circle(ctx,x,y,r*(1.2+age*1.7));
+  }
+  ctx.restore();
+  const labelBox=placeInk(ctx,m,p,occupied,punctuation,[{x,y:scaleY-19},{x,y:scaleY-40},{x:x+r*2,y:scaleY-15},{x,y:scaleY-60}],p.muted,s<17?9:10);
+  return {cellX:12,cellY:5,x,y,label:labelBox,rings,events:merge.map(({branch,event,frame})=>({branch,tick:event.tick,value:event.value,origin:frame?.origin??null,frame:frame?.number??null})),pulse:pulse?{branch:pulse.branch,tick:pulse.event.tick,active}:null,active};
+}
+
+function drawSilentBlock(ctx,m,p,pigment,occupied,now) {
+  const evidence=m.forensicMarks?.blockedCells?.filter(site=>site.branch==='a'||m.showComparison)??[];
+  const cases=evidence.length?evidence:[['a',m.engine],['b',m.showComparison?m.referenceEngine:null]].flatMap(([branch,e])=>(e?.quiescence()?.blockedCells??[]).map(site=>({...site,branch})));
+  const s=m.camera.scale,blocked=[];
+  for (const site of cases) {
+    const q=point(m,site.x,site.y);
+    if (!contains(fieldScene(m),q)) continue;
+    const radius=Math.max(5,s*.55),color=pigment[site.branch];
+    const phase=m.reducedMotion ? .5 : (now%1600)/1600;
+    const pulseRadius=radius*(.64+.43*phase);
+    ctx.save();ctx.strokeStyle=color;ctx.globalAlpha=.55*(1-phase);ctx.lineWidth=1.4;
+    circle(ctx,q.x,q.y,pulseRadius);
+    ctx.globalAlpha=1;ctx.lineWidth=1.35;ctx.setLineDash([4,4]);
+    ctx.strokeRect(q.x-radius,q.y-radius,radius*2,radius*2);ctx.setLineDash([]);
+    for (const side of site.missingSides) {
+      const [dx,dy]=DIRS[side],x=q.x+dx*radius,y=q.y+dy*radius,arm=Math.max(3,s*.16);
+      line(ctx,[[x-dy*arm,y+dx*arm],[x+dy*arm,y-dx*arm]]);
+    }
+    ctx.restore();
+    const text=`${site.branch.toUpperCase()} · ${t('等待另一入口','Waiting for the other inlet',m.english)}`;
+    const d=Math.max(16,s*.85);
+    const labelBox=placeInk(ctx,m,p,occupied,text,[{x:q.x,y:q.y+d},{x:q.x,y:q.y-d},{x:q.x,y:q.y+d+20}],color,s<20?9:11);
+    blocked.push({...site,projected:q,pulseRadius,label:labelBox});
+  }
+  return blocked;
+}
+
 function waitingState(engine) {
   const pending = new Map();
   // Delay releases are scheduled physical droplets, not an inferred timer.
@@ -397,20 +638,25 @@ function waitingState(engine) {
 
 function drawWaiting(ctx, m, p, now) {
   const waiting = waitingState(m.engine), s = m.camera.scale;
+  const staticWaiting=m.reducedMotion||m.mode==='stage'&&m.entry?.stageKind==='silent';
   const count = waiting.reduce((n,w) => n + w.count,0);
   if (s < 8) return count;
   for (const w of waiting) {
-    const q = point(m,w.tile.x,w.tile.y), pulse = m.reducedMotion ? .5 : (Math.sin(now / 580 + w.tile.x * .4) + 1) / 2;
+    const q = point(m,w.tile.x,w.tile.y), pulse = staticWaiting ? .5 : (Math.sin(now / 580 + w.tile.x * .4) + 1) / 2;
     ctx.save();ctx.strokeStyle = p.brass;ctx.fillStyle = p.brass;
     ctx.globalAlpha = .08 + pulse * .06;circle(ctx,q.x,q.y,s * (.58 + pulse * .055),true);
     ctx.globalAlpha = .35 + pulse * .25;ctx.lineWidth = 1.3;circle(ctx,q.x,q.y,s * (.55 + pulse * .035));
     // Four side dots expose where actual queues wait. Count remains an exact badge.
     const n = m.engine._byKey?.get(key(w.tile.x,w.tile.y));
     if (n && s >= 22) for (let side = 0; side < 4; side++) if (n.queues[side].length) {
-      const [dx,dy] = DIRS[side];ctx.globalAlpha = .95;circle(ctx,q.x + dx * s * .48,q.y + dy * s * .48,2.8,true);
+      const [dx,dy]=DIRS[side],x=q.x+dx*s*.48,y=q.y+dy*s*.48;
+      const zero=n.queues[side].peek()?.value===0;
+      ctx.globalAlpha=.95;ctx.fillStyle=zero?p.bg:p.brass;
+      circle(ctx,x,y,zero?3.6:2.8,true);
+      if (zero) {ctx.lineWidth=1.1;circle(ctx,x,y,3.6);}
     }
     ctx.restore();
-    if (s >= 28) label(ctx,`${w.value}${w.count > 1 ? ` ×${w.count}` : ''}`,q.x,q.y + s * .77,'center',p,p.brassText,11);
+    if (s >= 28 && m.mode!=='stage') label(ctx,`${w.value}${w.count > 1 ? ` ×${w.count}` : ''}`,q.x,q.y + s * .77,'center',p,p.brassText,11);
   }
   return count;
 }
@@ -431,31 +677,38 @@ function drawRipples(ctx, m, p, now) {
   return visited.size > 0;
 }
 
-function drawDroplet(ctx, f, m, p, progress, ghost = false, sameRail = false) {
+function drawDroplet(ctx, f, m, p, pigment, progress, ghost = false, sameRail = false) {
   const s = m.camera.scale, start = point(m,f.x,f.y), end = point(m,f.nx,f.ny);
   const x = start.x + (end.x - start.x) * progress, y = start.y + (end.y - start.y) * progress;
-  const r = clamp(s * .145,2,6.5), color = ghost ? p.blue : p.drop;
+  const r=clamp(s*.145,2,m.mode==='stage'?8:6.5),color=pigment[ghost?'b':'a'];
+  const radius=ghost?r+(sameRail?4:2):r;
+  let tailStart=null;
   ctx.save();ctx.lineCap = 'round';
   if (!ghost && progress > .05) {
-    const tail = Math.max(0,progress - .30);ctx.strokeStyle = color;ctx.lineWidth = r * 1.5;ctx.globalAlpha = .18;
-    line(ctx,[[start.x + (end.x - start.x) * tail,start.y + (end.y - start.y) * tail],[x,y]]);
+    const tail = Math.max(0,progress - .50);ctx.strokeStyle = color;ctx.lineWidth = r * 1.5;ctx.globalAlpha = .21;
+    tailStart={x:start.x+(end.x-start.x)*tail,y:start.y+(end.y-start.y)*tail};
+    line(ctx,[[tailStart.x,tailStart.y],[x,y]]);
+    ctx.lineWidth=r*.65;ctx.globalAlpha=.42;
+    line(ctx,[[(tailStart.x+x)/2,(tailStart.y+y)/2],[x,y]]);
   }
-  ctx.globalAlpha = 1;ctx.fillStyle = ghost ? p.bg : color;ctx.strokeStyle = ghost ? p.blue : f.value === 0 ? p.zero : p.brass;ctx.lineWidth = ghost ? 1.7 : 1;
-  if (ghost) {ctx.globalAlpha = .85;circle(ctx,x,y,r + (sameRail ? 4 : 2));}
-  else if (f.value === 0) {ctx.fillStyle = p.bg;circle(ctx,x,y,r,true);circle(ctx,x,y,r);circle(ctx,x,y,1.1,true);}
-  else {circle(ctx,x,y,r,true);}
-  if (s >= 29) {
-    const v = String(f.value), fs = 11;ctx.font = `600 ${fs}px ${MONO}`;ctx.globalAlpha = 1;
-    const w = ctx.measureText(v).width + 10, h = 18, by = y + (ghost ? 14 : -16);
-    ctx.fillStyle = ghost ? p.coolPlate : p.badge;ctx.strokeStyle = ghost ? p.blue : p.brass;ctx.lineWidth = .7;
-    roundBox(ctx,x - w / 2,by - h / 2,w,h,6,true,true);
-    ctx.fillStyle = ghost ? p.blue : p.ink;ctx.textAlign = 'center';ctx.textBaseline = 'middle';ctx.fillText(v,x,by + .2);
+  ctx.globalAlpha = 1;ctx.fillStyle = ghost ? p.bg : color;ctx.strokeStyle = ghost ? color : f.value === 0 ? p.zero : p.brass;ctx.lineWidth = ghost ? 1.7 : 1;
+  if (ghost) {ctx.globalAlpha = .85;ctx.setLineDash([3,2]);circle(ctx,x,y,radius);ctx.setLineDash([]);}
+  else if (f.value === 0) {ctx.fillStyle = p.bg;circle(ctx,x,y,r,true);circle(ctx,x,y,r);}
+  else {
+    circle(ctx,x,y,r,true);
+    if (r>=3.5) {
+      ctx.fillStyle=p.badge;ctx.globalAlpha=.86;
+      circle(ctx,x-r*.24,y-r*.29,r*.25,true);
+      ctx.globalAlpha=1;
+    }
   }
   ctx.restore();
+  return {branch:ghost?'b':'a',x,y,radius,hollow:ghost||f.value===0,value:f.value,tick:f.tick,from:{x:f.x,y:f.y},to:{x:f.nx,y:f.ny},tail:tailStart};
 }
 
 function drawGhostStructure(ctx, m, p, map) {
   if (!m.showComparison || !m.referenceBlueprint) return;
+  if (m.mode==='stage' && m.entry?.stageKind==='twin') return;
   // The unopened specimen does not reveal its repair through a decorative ghost.
   // Show the contrasting engraving once a difference is observed or inspected.
   if (!m.lastComparison?.first && m.evidence?.branch !== 'b' && !m.repairMode) return;
@@ -483,36 +736,56 @@ function drawRepairSites(ctx, m, p) {
   ctx.restore();
 }
 
-function outputBadge(ctx, m, p, q, event, branch, index, offset, divergence) {
+function outputBadge(ctx, m, p, pigment, q, event, branch, index, offset, divergence, frame) {
   const prefix = m.referenceEngine && m.showComparison ? branch.toUpperCase() + ' ' : '';
   const traced=m.mode==='campaign'&&m.evidence?.branch===branch&&m.evidence.index===index;
-  const text = `${prefix}${event.value}`, color = branch === 'b' ? p.blue : divergence ? p.red : traced ? p.signal : p.ink;
+  const isStage=m.mode==='stage';
+  const text=`${prefix}${event.value}${frame?` · #${frame.number}`:''}`;
+  const color=isStage?pigment[branch]:branch==='b'?p.blue:divergence?p.red:traced?p.signal:p.ink;
   ctx.save();ctx.font = `600 12px ${MONO}`;const width = Math.max(38,ctx.measureText(text).width + 16);
-  const distance=Math.max(33,m.camera.scale*.95),scene=m.cameraFitted?m.sceneRect:null;
+  const distance=Math.max(isStage?width*.5+m.camera.scale*.53+8:33,m.camera.scale*.95),scene=isStage?fieldScene(m):m.cameraFitted?m.sceneRect:null;
   let x=q.x+distance,y=q.y+offset;
   if(scene){
-    const right=scene.x+scene.width-width/2;
-    if(x>right)x=q.x-distance;
+    const right=scene.x+scene.width-width/2-2;
+    if (isStage && x>right) {
+      // Keep outlet readings outside the rails when the phase dial owns the right margin.
+      const clearance=Math.max(31,m.camera.scale*.55+14);
+      x=right;y=q.y+(branch==='a'?-clearance:clearance);
+    } else if(x>right) x=q.x-distance;
     x=clamp(x,scene.x+width/2,right);
     y=clamp(y,scene.y+12,scene.y+scene.height-12);
   }
-  ctx.fillStyle = branch === 'b' ? p.coolPlate : p.badge;ctx.strokeStyle = branch === 'b' ? p.blue : divergence ? p.red : traced ? p.signal : p.brass;ctx.lineWidth = divergence||traced ? 1.4 : .9;
+  if (isStage) {
+    const tx=clamp(q.x,x-width/2,x+width/2),ty=clamp(q.y,y-12,y+12),dx=tx-q.x,dy=ty-q.y,length=Math.hypot(dx,dy);
+    const start=m.camera.scale*.40;
+    if (length>start) {
+      ctx.strokeStyle=color;ctx.globalAlpha=.64;ctx.lineWidth=.85;
+      line(ctx,[[q.x+dx*start/length,q.y+dy*start/length],[tx,ty]]);
+      ctx.globalAlpha=1;
+    }
+  }
+  ctx.fillStyle = branch === 'b' ? p.coolPlate : p.badge;ctx.strokeStyle = isStage?color:branch === 'b' ? p.blue : divergence ? p.red : traced ? p.signal : p.brass;ctx.lineWidth = divergence||traced ? 1.4 : .9;
+  if (isStage && branch==='b') ctx.setLineDash([4,3]);
   roundBox(ctx,x - width / 2,y - 12,width,24,9,true,true);ctx.fillStyle = color;ctx.textAlign = 'center';ctx.textBaseline = 'middle';ctx.fillText(text,x,y + .3);ctx.restore();
-  return {x,y,radius:Math.max(16,width / 2),width,height:24,branch,index,event};
+  return {x,y,radius:Math.max(16,width / 2),width,height:24,branch,index,event,frame:frame??null,text};
 }
 
-function drawOutputs(ctx, m, p) {
+function drawOutputs(ctx, m, p, pigment, stageResults) {
   const outputHits = [], a = m.engine.outputs || [], b = m.referenceEngine?.outputs || [], s = m.camera.scale;
-  if (s < 13) return outputHits;
+  if (s < (m.mode==='stage'?7:13)) return outputHits;
   const lasts = arr => {const map = new Map();arr.forEach((event,index) => map.set(event.port,{event,index}));return map;};
   const ma = lasts(a), mb = lasts(b);
+  if (stageResults?.a) ma.set(stageResults.a.event.port,stageResults.a);
+  if (stageResults?.b) mb.set(stageResults.b.event.port,stageResults.b);
   for (const cell of m.blueprint.cells) {
     if (cell.type !== 'sink' || cell.label?.startsWith('_')) continue;
     const q = point(m,cell.x,cell.y), aa = ma.get(cell.label), bb = m.showComparison ? mb.get(cell.label) : null;
+    if (m.mode==='stage' && !contains(fieldScene(m),q)) continue;
     const divergence = m.showComparison && m.referenceEngine && m.lastComparison?.first?.port === cell.label && (aa || bb);
-    if (aa) outputHits.push(outputBadge(ctx,m,p,q,aa.event,'a',aa.index,bb ? -14 : 0,divergence));
-    if (bb) outputHits.push(outputBadge(ctx,m,p,q,bb.event,'b',bb.index,aa ? 14 : 0,divergence));
-    if (divergence) {
+    const frame = result => birthFrame(result?.paths?.find(path=>path.root.port==='data')?.root.origin);
+    if (aa) outputHits.push(outputBadge(ctx,m,p,pigment,q,aa.event,'a',aa.index,bb ? -14 : 0,divergence,frame(aa)));
+    if (bb) outputHits.push(outputBadge(ctx,m,p,pigment,q,bb.event,'b',bb.index,aa ? 14 : 0,divergence,frame(bb)));
+    if (divergence && m.mode!=='stage') {
       ctx.save();ctx.strokeStyle = p.red;ctx.lineWidth = 1.5;circle(ctx,q.x,q.y,s * .57);
       if (s >= 26) label(ctx,`≠ T${m.lastComparison.first.tick}`,q.x,q.y + s * .86,'center',p,p.red,11,m.cameraFitted?m.sceneRect:null);
       ctx.restore();
@@ -597,135 +870,103 @@ function drawSourceReadiness(ctx,m,p,now,labels){
   return count;
 }
 
-function drawPhaseInstrument(ctx,m,p) {
-  const rect=m.phaseRect;
-  if (!m.instrument?.enabled || !rect || rect.width<12 || rect.height<12) return;
-  const channels=m.phase??phaseReading(m.engine,m.referenceEngine,m.instrument.bindings,m.showComparison);
-  const {x,y,width,height}=rect;
-  ctx.save();ctx.globalAlpha=1;ctx.setLineDash([]);
-  ctx.fillStyle=p.plate;ctx.fillRect(x,y,width,height);
-  ctx.strokeStyle=p.outline;ctx.lineWidth=.8;ctx.strokeRect(x+.5,y+.5,width-1,height-1);
-  const pad=Math.min(10,width*.06), heading=height>=49?18:0;
-  const text=(value,tx,ty,max,color,size=10)=>{
-    ctx.font=`${size}px ${MONO}`;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=color;
-    if(max>0)ctx.fillText(value,tx,ty,max);
-  };
-  const period=channels[0]?.period;
-  if (heading) {
-    const title=t('相位','Phase',m.english),clock=period?` · ${period}T`:'';
-    text(title+clock,x+pad,y+11,width-2*pad,p.ink,11);
-    ctx.strokeStyle=p.grid;line(ctx,[[x+pad,y+heading],[x+width-pad,y+heading]]);
-  }
-  if (!channels.length) {
-    text(t('绑定出口或探针','Bind a sink or probe',m.english),x+pad,y+heading+(height-heading)/2,width-2*pad,p.muted);
-    ctx.restore();
-    return;
-  }
-  const body=height-heading, dialWidth=width*.44;
-  const maxRadius=Math.min(dialWidth*.43,(body-12)*.48);
-  const hasDial=maxRadius>=7;
-  const cx=x+dialWidth/2,cy=y+heading+body/2,tx=x+(hasDial?dialWidth:pad),maxText=x+width-pad-tx;
-  const spacing=Math.min(maxRadius/(channels.length+.44),15);
-  const rowHeight=body/channels.length;
-  for (const [i,{binding,a,b,phaseOrigin,phaseDelta}] of channels.entries()) {
-    const radius=maxRadius-i*spacing, rowY=y+heading+(i+.5)*rowHeight;
-    if (hasDial) {
-      ctx.strokeStyle=p.grid;ctx.lineWidth=.8;circle(ctx,cx,cy,radius);
-      ctx.strokeStyle=p.outline;line(ctx,[[cx,cy-radius-2],[cx,cy-radius+2]]);
-      for (const [side,branch] of [['a',a],['b',b]]) {
-        if (!branch) continue;
-        const pigment=side==='a'?p.red:p.blue;
-        const recent=branch.events.slice(-36);
-        const split=b?Math.min(2.5,spacing*.19):0;
-        const track=radius+(side==='a'?-split:split);
-        ctx.fillStyle=pigment;ctx.strokeStyle=pigment;ctx.lineWidth=1.3;
-        const angles=new Set();
-        for (let j=recent.length-1;j>=0;j--) {
-          const event=recent[j], newest=j===recent.length-1;
-          const position=period?((event.tick-phaseOrigin)%period+period)%period:0;
-          if (angles.has(position)) continue;
-          angles.add(position);
-          const angle=(period?position/period*TAU:0)-Math.PI/2;
-          const px=cx+Math.cos(angle)*track,py=cy+Math.sin(angle)*track;
-          const r=newest?clamp(spacing*.32,1.8,4):clamp(spacing*.19,1.1,2.4);
-          ctx.globalAlpha=newest?1:.46;
-          if (side==='a') circle(ctx,px,py,r,true);
-          else diamond(ctx,px,py,r+.25);
-        }
-        ctx.globalAlpha=1;
-      }
-    }
-    const name=binding.port??`P ${binding.x},${binding.y}`;
-    const format=(side,branch)=>{
-      const range=branch.intervalRange, varying=range&&range[0]!==range[1];
-      const interval=branch.interval==null?'—':`${branch.interval}T`;
-      const latest=branch.latest?`@T${branch.latest.tick}`:'';
-      const detail=varying?` [${range[0]}–${range[1]}]`:latest?' '+latest:'';
-      return `${side} ${interval}${detail}${branch.truncated?' *':''}`;
-    };
-    const aText=format('A',a),bText=b?format('B',b):'';
-    if (rowHeight>=28) {
-      text(name,tx,rowY-9,maxText,p.ink,11);
-      ctx.font=`10px ${MONO}`;
-      const aWidth=ctx.measureText(aText).width;
-      if (!b || aWidth+ctx.measureText(bText).width+9<=maxText) {
-        text(aText,tx,rowY+5,maxText,p.red);
-        if(b)text(bText,tx+aWidth+9,rowY+5,maxText-aWidth-9,p.blue);
-      } else {
-        text(aText,tx,rowY+3,maxText,p.red,9);
-        text(bText,tx,rowY+13,maxText,p.blue,9);
-      }
-      if (b && phaseDelta!=null && rowHeight>=48) {
-        text(`Δ ${phaseDelta>0?'+':''}${phaseDelta}T`,tx,rowY+20,maxText,p.muted,9);
-      }
-    } else {
-      const value = branch => branch.interval==null ? branch.latest?`@${branch.latest.tick}`:'—'
-        : `${branch.interval}${branch.intervalRange[0]!==branch.intervalRange[1]?'~':''}`;
-      text(`${name} · A ${value(a)}${b?` / B ${value(b)}`:''}`,tx,rowY,maxText,p.ink,clamp(rowHeight-1,1,9));
-    }
-  }
-  ctx.restore();
-}
-
 /** CSS-pixel drawing. Caller sets the backing-store DPR transform once on resize. */
 export function renderField(ctx, model, now = 0) {
   const m = {probes:[],showComparison:true,reducedMotion:false,...model};
-  const p = getPalette(m.theme);
+  const palette=getPalette(m.theme), p=m.paperColor?{...palette,bg:m.paperColor}:palette;
+  const isStage=m.mode==='stage', kind=m.entry?.stageKind, silent=isStage&&kind==='silent', twin=isStage&&kind==='twin';
+  const pigment=fieldPigment(m,p);
   ctx.save();ctx.globalAlpha = 1;ctx.setLineDash([]);ctx.clearRect(0,0,m.width,m.height);
   if(m.plate){const r=m.plate;ctx.beginPath();ctx.rect(r.x,r.y,r.width,r.height);ctx.clip();}
   if(!m.transparentPaper){ctx.fillStyle=p.bg;ctx.fillRect(0,0,m.width,m.height);}
-  const info = {outputHits:[],portLabels:[],firstDropGuide:false,animationActive:false,waitingCount:0,pendingSourceCount:0};
+  const info = {outputHits:[],portLabels:[],parameterHits:[],lineages:[],droplets:[],frames:[],syncFlash:null,firstDropGuide:false,animationActive:false,waitingCount:0,pendingSourceCount:0,phase:null,circuitBounds:null,stage:null};
   if (!m.blueprint || !m.engine) {ctx.restore();return info;}
   const cells = m.blueprint.cells, map = new Map(cells.map(c => [key(c.x,c.y),c])), s = m.camera.scale;
-  drawGrid(ctx,m,p,occupiedBounds(m.blueprint));
+  const bounds=occupiedBounds(m.blueprint,m.showComparison?m.referenceBlueprint?.cells:undefined);
+  const topLeft=point(m,bounds.minX,bounds.minY);
+  info.circuitBounds={x:topLeft.x-s/2,y:topLeft.y-s/2,width:(bounds.maxX-bounds.minX+1)*s,height:(bounds.maxY-bounds.minY+1)*s};
+  const traceVisible=!m.drawing&&(isStage||m.inspectedOutput||m.evidence||m.lastComparison?.first||Number.isFinite(m.syncedAt));
+  const observed=traceVisible?stageEvidence(m):{results:{},paths:[]};
+  const live=fieldMotion(m.engine,twin),reference=m.showComparison&&m.referenceEngine?fieldMotion(m.referenceEngine,twin):null;
+  const handles=m.drawing?[]:parameterTiles(m,map), materials=[];
+  drawGrid(ctx,m,p,bounds);
   info.firstDropGuide=drawFirstDropGuide(ctx,m,p,now);
   let maxHeat = 1;if (m.heat) for (const value of m.engine.heat.values()) maxHeat = Math.max(maxHeat,value);
   for (const c of cells) {
     const q = point(m,c.x,c.y);if (q.x < -s || q.y < -s || q.x > m.width + s || q.y > m.height + s) continue;
     if (m.heat) {const n = m.engine.heat.get(key(c.x,c.y)) || 0;if (n) {ctx.save();ctx.fillStyle = p.red;ctx.globalAlpha = .08 + .50 * Math.sqrt(n / maxHeat);roundBox(ctx,q.x - s * .48,q.y - s * .48,s * .96,s * .96,Math.min(5,s * .15));ctx.restore();}}
     const locked=m.mode==='investigation'&&!(m.entry?.editable||[]).some(site=>site.x===c.x&&site.y===c.y);
-    const pigment=locked?{...p,rail:p.locked,ink:p.locked,plate:p.bg,plateLight:p.bg,outline:p.grid}:p;
-    if(['track','cross'].includes(c.type))drawRail(ctx,c,q.x,q.y,s,map,pigment,m.hovered?.x===c.x&&m.hovered?.y===c.y);else drawPlate(ctx,c,q.x,q.y,s,pigment);
-    if (m.labels && c.label && !c.label.startsWith('_')) info.portLabels.push(drawPortLabel(ctx,c,q.x,q.y,s,p,m.cameraFitted?m.sceneRect:null));
+    const ink=locked?{...p,rail:p.locked,ink:p.locked,plate:p.bg,outline:p.grid}:p;
+    if (['track','cross'].includes(c.type)) drawRail(ctx,c,q.x,q.y,s,map,ink,m.hovered?.x===c.x&&m.hovered?.y===c.y);
+    else if (isStage) materials.push({c,q,ink});
+    else drawPlate(ctx,c,q.x,q.y,s,ink,false,handles.includes(c));
+    if (!isStage && m.labels && c.label && !c.label.startsWith('_')) {
+      info.portLabels.push(drawPortLabel(ctx,c,q.x,q.y,s,p,m.cameraFitted?m.sceneRect:null));
+    }
   }
+  const ancestry=traceVisible?drawStageLineages(ctx,m,pigment,observed.paths,now):null;
+  info.lineages=ancestry?.lineages??[];
+  for (const {c,q,ink} of materials) drawPlate(ctx,c,q.x,q.y,s,ink,true,handles.includes(c));
   const progress = m.running && !m.reducedMotion ? clamp((now - m.lastStepAt) / (1000 / Math.max(1,m.speed || 24)),0,1) : 1;
   drawGhostStructure(ctx,m,p,map);drawRepairSites(ctx,m,p);
   drawTrialTrail(ctx,m,p,progress);
-  const evidencePulse=!m.drawing&&drawEvidence(ctx,m,p,now);
-  info.waitingCount = drawWaiting(ctx,m,p,now);const ripple = drawRipples(ctx,m,p,now);
-  for (const flight of m.engine.flights || []) drawDroplet(ctx,flight,m,p,progress);
+  const evidencePulse=!m.drawing&&!info.lineages.length&&!isStage&&drawEvidence(ctx,m,p,now);
+  info.waitingCount = drawWaiting(ctx,m,p,now);
+  const ripple=!silent&&drawRipples(ctx,m,p,now),scene=fieldScene(m);
+  for (const flight of m.engine.flights || []) {
+    const drop=drawDroplet(ctx,flight,m,p,pigment,progress);
+    if (contains(scene,drop)) info.droplets.push({...drop,frame:live.flightFrames.get(flight)??null});
+  }
   if (m.showComparison && m.referenceEngine) for (const f of m.referenceEngine.flights || []) {
     const same = (m.engine.flights || []).some(a => a.x === f.x && a.y === f.y && a.nx === f.nx && a.ny === f.ny && a.value === f.value);
     if (same) continue;
     const sameRail = (m.engine.flights || []).some(a => a.x === f.x && a.y === f.y && a.nx === f.nx && a.ny === f.ny);
-    drawDroplet(ctx,f,m,p,progress,true,sameRail);
+    const drop=drawDroplet(ctx,f,m,p,pigment,progress,true,sameRail);
+    if (contains(scene,drop)) info.droplets.push({...drop,frame:reference?.flightFrames.get(f)??null});
   }
-  info.outputHits=m.drawing?[]:drawOutputs(ctx,m,p);drawSelection(ctx,m,p);drawTrialFault(ctx,m,p);
+  info.outputHits=m.drawing?[]:drawOutputs(ctx,m,p,pigment,isStage?observed.results:null);drawSelection(ctx,m,p);drawTrialFault(ctx,m,p);
   info.pendingSourceCount=drawSourceReadiness(ctx,m,p,now,info.portLabels);
-  drawForensicMarks(ctx,m,p);
+  if (!isStage) drawForensicMarks(ctx,m,p,Boolean(info.lineages.length));
   drawIngressHints(ctx,m,p,map);
-  info.animationActive=info.animationActive||!m.reducedMotion&&(info.firstDropGuide||evidencePulse||ripple||info.waitingCount>0||info.pendingSourceCount>0||m.running&&m.engine.flights.length>0);
+  const occupied=[...info.portLabels,...info.outputHits.map(({x,y,width,height})=>({x:x-width/2,y:y-height/2,width,height}))];
+  info.parameterHits=drawParameterHandles(ctx,m,p,occupied,handles);
+  const labelledTraces=isStage||m.inspectedOutput||m.evidence||!m.forensicMarks?.roots?.a?.length;
+  const rootLabels=labelledTraces?drawStageRoots(ctx,m,p,occupied,info.lineages):[];
+  info.syncFlash=drawSyncPulse(ctx,m,pigment,ancestry,observed.results);
+  const frames=info.outputHits.filter(hit=>hit.frame).map(hit=>({...hit.frame,branch:hit.branch,label:{text:hit.text,x:hit.x-hit.width/2,y:hit.y-hit.height/2,width:hit.width,height:hit.height},x:hit.x,y:hit.y,value:hit.event.value,tick:hit.event.tick,captured:true}));
+  const seenFrames=new Set(frames.map(frame=>`${frame.branch}:${frame.origin}:${frame.value}`));
+  if (twin||s>=23) {
+    const waiting=live.waiting.map(({event,frame})=>({...point(m,event.x,event.y),branch:'a',frame,value:event.value,tick:event.tick,waiting:true}));
+    for (const drop of [...info.droplets,...waiting]) {
+      const {frame,branch}=drop,id=frame?`${branch}:${frame.origin}:${drop.value}`:null;
+      if (id&&seenFrames.has(id) || !contains(scene,drop) || twin&&branch==='b') continue;
+      if (!frame && branch==='b' && isStage) continue;
+      if (id) seenFrames.add(id);
+      const {x,y}=drop,d=Math.max(14,s*.42),sign=(frame?.number??1)%2?-1:1;
+      const stamp=frame?`${drop.value} · #${frame.number}`:String(drop.value);
+      const box=placeInk(ctx,m,p,occupied,stamp,[{x,y:y+sign*d},{x,y:y-sign*d},{x:x+d,y:y+sign*d},{x:x-d,y:y+sign*d}],pigment[branch],s<18?9:11);
+      if (box && frame) frames.push({...frame,branch,label:box,x,y,value:drop.value,tick:drop.tick,waiting:Boolean(drop.waiting)});
+    }
+  }
+  info.frames=frames;
+  if (isStage) {
+    const mergeEvents=twin?[...live.merge.map(event=>({...event,branch:'a'})),...(reference?.merge??[]).map(event=>({...event,branch:'b'}))]:[];
+    const merge=twin?drawTwinScale(ctx,m,p,pigment,occupied,mergeEvents,now):null;
+    const blocked=silent?drawSilentBlock(ctx,m,p,pigment,occupied,now):[];
+    const parameterGuide=twin&&!m.running?drawTwinGuide(ctx,m,p,occupied,info.parameterHits):null;
+    const labelledRoots=new Set(rootLabels.map(({origin})=>origin.split('#')[0]));
+    if (m.labels) for (const {c,q} of materials) {
+      if (!c.label || c.label.startsWith('_') || labelledRoots.has(c.label) || !contains(scene,q)) continue;
+      const d=Math.max(14,s*.75);
+      const labels=c.dir%2===0?[{x:q.x,y:q.y-d},{x:q.x,y:q.y+d}]:[{x:q.x+d,y:q.y},{x:q.x,y:q.y-d},{x:q.x-d,y:q.y}];
+      const box=placeInk(ctx,m,p,occupied,c.label,labels,p.muted,clamp(s*.35,9,13));
+      if (box) info.portLabels.push(box);
+    }
+    info.stage={kind,lineages:info.lineages,rootLabels,convergence:ancestry?.convergence??null,merge,blocked,frames,droplets:info.droplets,parameterGuide,syncFlash:info.syncFlash};
+    info.animationActive=Boolean(merge?.active||blocked.length&&!m.reducedMotion);
+  }
+  info.animationActive=info.animationActive||!m.reducedMotion&&(ancestry?.active||info.firstDropGuide||evidencePulse||ripple||!silent&&info.waitingCount>0||info.pendingSourceCount>0||m.running&&m.engine.flights.length>0);
   ctx.restore();
-  drawPhaseInstrument(ctx,m,p);
+  info.phase=drawPolar(ctx,m,p);
   return info;
 }

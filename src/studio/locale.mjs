@@ -9,6 +9,15 @@ export function t(zh, en, english = isEnglish()) {
 }
 
 const BUILTIN_TEXT = {
+  'twin-sevens': {
+    title:'Twin Sevens', description:'Two sevens share one outlet. Scrub either delay and watch which drop arrives first.',
+  },
+  'three-tides': {
+    title:'Three Tides', description:'Three loops return every 11, 13 and 17 ticks. Scrub a delay to retune one of the tides.',
+  },
+  'silent-starvation': {
+    title:'Silent Starvation', description:'The data arrived. Its release never did. Switch the Reservoir to Track and watch the zero reach the outlet.',
+  },
   '01-channel': {
     title: 'The First Drop',
     brief: 'Drag Track from in to out. A droplet with zero charge must reach the outlet too.',

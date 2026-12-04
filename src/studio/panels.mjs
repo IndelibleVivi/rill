@@ -2,6 +2,7 @@ import { TYPES, metrics } from '../engine.mjs';
 import { comparisonContract } from '../chronicle.mjs';
 import { MASTERS, LEVELS } from '../fixtures.mjs';
 import { CASES } from '../investigations.mjs';
+import { STAGE_INSTRUMENTS } from './stage.mjs';
 import { materialInfo, probeHint, canUseProbe, glyph } from './materials.mjs';
 import { entryText, t } from './locale.mjs';
 import { selectedArbitration } from './evidence.mjs';
@@ -75,21 +76,22 @@ export function createPanels(getState,actions){
   function renderInputDisclosure(){
     const {mode}=getState(),campaign=mode==='campaign';
     const explore=mode==='master'||mode==='sketch',index=$('work-index');
+    index.hidden=mode==='stage';
     index.href=explore?'#explore':'#play';
     index.textContent=explore?t('‹ 返回图鉴','‹ Machine index'):t('‹ 返回关卡','‹ Puzzle index');
     $('trial-inputs').open=!campaign;
     $('trial-inputs').firstElementChild.hidden=!campaign;
-    $('inspector-toggle').textContent=campaign?t('任务','Task'):t('观测','Observe');
+    $('inspector-toggle').textContent=t('展开档案','Notes');
     $('inspector').setAttribute('aria-label',campaign?t('启蒙任务','Campaign task'):t('观测与档案','Observation and records'));
     $('inspector-close').setAttribute('aria-label',campaign?t('关闭任务展签','Close the task panel'):t('关闭观测展签','Close the observation panel'));
     document.querySelector('.inspector-title .eyebrow').textContent=campaign?'CAMPAIGN / TASK':'OBSERVATION / RILL';
   }
   function renderCatalog(){
-    const {mode,entry,completed,caseProgress}=getState(),category=mode==='campaign'?'campaign':mode==='investigation'?'investigation':'master';
-    for(const[id,kind]of[['tab-masters','master'],['tab-campaign','campaign'],['tab-investigations','investigation'],['tab-sketch','sketch']]){const active=mode===kind;$(id).classList.toggle('active',active);$(id).setAttribute('aria-selected',String(active));if(active)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current');}
+    const {mode,entry,completed,caseProgress}=getState(),category=mode==='sketch'?'master':mode;
+    for(const[id,kind]of[['tab-stage','stage'],['tab-masters','master'],['tab-campaign','campaign'],['tab-investigations','investigation'],['tab-sketch','sketch']]){const active=mode===kind;$(id).classList.toggle('active',active);$(id).setAttribute('aria-selected',String(active));if(active)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current');}
     $('tab-specimens').classList.remove('active');$('tab-specimens').removeAttribute('aria-current');
     $('chapter-intro').hidden=category!=='investigation';
-    const items=category==='master'?MASTERS:category==='investigation'?CASES:LEVELS;
+    const items=category==='stage'?STAGE_INSTRUMENTS:category==='master'?MASTERS:category==='investigation'?CASES:LEVELS;
     $('catalog').innerHTML=items.map((e,i)=>`<button class="catalog-item ${entry?.id===e.id?'active':''}" data-entry="${i}"><span class="catalog-index">${String(i+1).padStart(2,'0')}</span><span><strong>${esc(entryText(e,'title'))}</strong><small>${esc(entryText(e,'subtitle')||e.kind||'SPATIAL MACHINE')}</small></span>${(completed[e.id]||caseProgress[e.id]?.solved)?'<span class="completed">✓</span>':''}</button>`).join('');
     for(const b of $('catalog').querySelectorAll('button'))b.onclick=()=>actions.loadEntry(category,items[+b.dataset.entry]);
   }
@@ -129,7 +131,7 @@ export function createPanels(getState,actions){
       :mode==='investigation'?t('虚线框内可以检修','Dashed outlines mark the repair sites.')
       :t('按住拖动铺轨 · 右键擦除','Drag Track · Right-click to erase');
   }
-  function renderMetrics(){const {blueprint}=getState(),m=metrics(blueprint);$('area-metric').textContent=m.occupied??m.area;$('bounds-metric').textContent=`${m.width??blueprint.width}×${m.height??blueprint.height}`;}
+  function renderMetrics(){const {blueprint,mode}=getState(),m=metrics(blueprint);$('area-metric').textContent=m.occupied??m.area;$('bounds-metric').textContent=mode==='stage'?`${blueprint.width}×${blueprint.height}`:`${m.width??blueprint.width}×${m.height??blueprint.height}`;}
   function renderInputs(){
     const {blueprint,experimentInputs,mode,referenceBlueprint,repairMode}=getState(),seeded=new Set((blueprint.seeds||[]).map(e=>e.port));
     const sources=blueprint.cells.filter(c=>c.type==='source'&&!seeded.has(c.label)&&!c.label.startsWith('_')).sort((a,b)=>a.y-b.y||a.x-b.x);
@@ -181,7 +183,7 @@ export function createPanels(getState,actions){
         stage='solved';
         label=CASES.indexOf(entry)<CASES.length-1?t('下一份档案','Next Case'):t('保存标本','Save Specimen');
         caption=p.studied?t('参考研读完成','Reference study complete.'):t('证词与修复均已验证。','Witness and repair verified.');
-      }else if(repairMode){
+      }else if(repairMode||modified){
         stage=modified?'verify':'repair';label=t('验证修复','Verify Repair');
         caption=entryText(entry,'repairGoal');
       }else if(lastComparison?.first&&!inputsDirty){
@@ -207,7 +209,7 @@ export function createPanels(getState,actions){
     }
     if(s.introActive)caption=t('慢速观察中 · 点击或编辑即可接管。','Playing slowly. Click to take control.');
     const primary=$('primary-action');
-    primary.hidden=mode==='master'&&stage==='observe'||mode==='sketch'&&!s.referenceBlueprint;
+    primary.hidden=mode==='stage'||mode==='master'&&stage==='observe'||mode==='sketch'&&!s.referenceBlueprint;
     const actionLabel=verifying?t('正在检验…','Checking…'):label;
     if(primary.textContent!==actionLabel)primary.textContent=actionLabel;
     primary.disabled=verifying;
@@ -215,18 +217,18 @@ export function createPanels(getState,actions){
     $('play').disabled=verifying;
     $('stage-caption').textContent=caption;$('stage-caption').title=caption;
     $('repair-toggle').textContent=repairMode?t('结束检修','Finish Editing'):mode==='master'?t('编辑蓝图','Edit Blueprint'):t('检修','Repair');
-    $('repair-toggle').hidden=mode==='campaign'||mode==='sketch'||stage==='divergence'||stage==='trace';
+    $('repair-toggle').hidden=mode==='stage'||mode==='campaign'||mode==='sketch'||stage==='divergence'||stage==='trace';
     $('studio-progress').innerHTML=mode==='investigation'?`<span class="${['observe','replay'].includes(stage)?'current':'done'}">${t('观察','Observe')}</span><span class="${['trace','divergence'].includes(stage)?'current':caseProgress[entry.id]?.witness?'done':''}">${t('追溯','Trace')}</span><span class="${['repair','verify'].includes(stage)?'current':stage==='solved'?'done':''}">${t('检修','Repair')}</span>`
       :`<span>${mode==='campaign'?t('六关启蒙','Campaign'):mode==='master'?t('大师图鉴','Masterworks'):t('空白台','Open Lab')}</span>`;
     $('schedule-summary').hidden=mode==='sketch'||mode==='investigation'||mode==='master'&&repairMode;$('inject').hidden=mode==='investigation'||mode==='campaign'||Boolean(s.referenceBlueprint)||mode==='master'&&repairMode;$('stage-caption').hidden=mode==='master'&&repairMode;
-    $('studio-progress').hidden=mode!=='investigation';$('stage-caption').closest('.primary-loop').hidden=mode==='campaign'||mode==='sketch';$('studio-progress').closest('.stage-footer').hidden=mode==='campaign'||mode==='sketch';
+    $('studio-progress').hidden=mode!=='investigation';$('stage-caption').closest('.primary-loop').hidden=['campaign','sketch','stage'].includes(mode);$('studio-progress').closest('.stage-footer').hidden=mode==='campaign'||mode==='sketch';
     document.body.dataset.stage=stage;document.body.dataset.editing=String(repairMode);return stage;
   }
   function renderExperimentSummary(){
     const s=getState(),{experimentInputs,referenceBlueprint,comparisonRule,showComparison,mode,lastComparison,recordThrough}=s;
     $('schedule-summary').hidden=mode==='sketch'||mode==='investigation';
     const contract=comparisonContract(comparisonRule);
-    $('comparison-contract').hidden=!referenceBlueprint;
+    $('comparison-contract').hidden=!referenceBlueprint||!showComparison;
     for(const input of $('comparison-contract').querySelectorAll('[data-match]'))input.checked=contract[input.dataset.match];
     const axes=[[contract.matchValue,t('数值','Value')],[contract.matchTick,t('时刻','Tick')],[contract.matchLineage,t('来源','Lineage')]];
     const selectedAxes=axes.filter(([on])=>on).map(([,name])=>name).join(' · ')||t('仅计数','Count only');
@@ -237,12 +239,12 @@ export function createPanels(getState,actions){
     document.querySelector('.experiment-bar').hidden=mode==='campaign'&&!referenceBlueprint;
     document.querySelector('.branch-a').hidden=!paired;
     $('reference-legend').hidden=!paired;
-    $('pack-specimen').hidden=mode!=='sketch';
+    $('pack-specimen').hidden=mode!=='sketch'&&mode!=='stage';
     $('compare-toggle').hidden=!referenceBlueprint;
     $('compare-toggle').classList.toggle('active',paired);
     $('compare-toggle').setAttribute('aria-pressed',String(paired));
     $('pin-reference').textContent=referenceBlueprint?t('重新固定 B','Replace B'):t('固定为 B','Pin as B');
-    $('pin-reference').disabled=mode==='investigation';
+    $('pin-reference').disabled=mode==='investigation'||mode==='stage'&&Boolean(referenceBlueprint);
     const comparison=paired?lastComparison:null;
     let comparisonLabel=t('点击刻点回看','Click a mark to rewind');
     if(comparison){
