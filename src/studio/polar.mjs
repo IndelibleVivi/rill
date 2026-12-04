@@ -227,7 +227,7 @@ function drawReadings(ctx, area, channels, pigment, side, compact, dense) {
     const aText=format('A',a), bText=b ? format('B',b) : '';
     const delta=b && phaseDelta!=null ? `Δ ${phaseDelta>0 ? '+' : ''}${phaseDelta}T` : '';
     read.push({channel:index,name,a:aText,b:bText,delta,x,y,width,height:rowHeight});
-    if(width>=208 && rowHeight>=16 && !b){
+    if(width>=150 && rowHeight>=16 && !b){
       const baseline=y+rowHeight*.5;
       text(ctx,name,x,baseline,width*.37,pigment.ink,11);
       text(ctx,aText,x+width,baseline,width*.61,pigment.red,11,'right');
@@ -271,7 +271,7 @@ export function drawPolar(ctx,m,p) {
   if (!m.instrument?.enabled || !rect || rect.width<12 || rect.height<12) return null;
   const channels=(m.phase??phaseReading(m.engine,m.referenceEngine,m.instrument.bindings??[],m.showComparison)).slice(0,3);
   const comparison=channels.some(({b})=>Boolean(b));
-  const compact=m.width<760;
+  const compact=rect.width<220;
   const {dial,title,pad,rail,side,dense}=layout(rect,comparison,channels.length,compact);
   const {x,y,width,height}=rect;
   const report={dial,points:[],chords:[],sectors:[],readings:[]};

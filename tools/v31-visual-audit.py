@@ -488,6 +488,8 @@ def screenshot_tides(page, out, result, name):
         && s.studio.rendered.phase?.chords.length >= 2""")
     frame = read(page, """({tick:s.tick,running:s.studio.running,
         diameter:s.studio.rendered.phase.dial.diameter,chords:s.studio.rendered.phase.chords})""")
+    bounds = (150, 180) if page.viewport_size["width"] <= 1024 else (220, 280)
+    assert bounds[0] <= frame["diameter"] <= bounds[1], frame["diameter"]
     frame["outputBadges"] = tide_output_badges(page)
     screenshot(page, out, result, name)
     assert read(page, "s.studio.running")

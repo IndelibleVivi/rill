@@ -25,13 +25,13 @@ export function studioPlate({width,height,islands}) {
 }
 
 /** The phase instrument keeps a separate right-hand plate, including at compact widths. */
-export function splitStudioPlate(sheet, phaseEnabled) {
+export function splitStudioPlate(sheet, phaseEnabled, viewportWidth) {
   if (!sheet || !phaseEnabled) return {plate:sheet,phaseRect:null};
   const gap=sheet.width<520?8:14;
-  const compact=sheet.width<720,minimum=compact?166:236;
-  const preferred=Math.max(minimum,Math.min(258,Math.round(sheet.width*.255)));
+  const compact=viewportWidth<=1024;
+  const preferred=Math.max(compact?166:236,Math.min(compact?190:258,Math.round(sheet.width*.255)));
   const width=Math.min(preferred,Math.floor((sheet.width-gap)*.49));
-  const height=Math.min(sheet.height,compact?238:336);
+  const height=Math.min(sheet.height,compact?width+80:336);
   const plate={...sheet,width:sheet.width-width-gap};
   return {plate,phaseRect:{x:plate.x+plate.width+gap,y:Math.round(sheet.y+(sheet.height-height)/2),width,height}};
 }

@@ -602,7 +602,7 @@ function resize(){
   const measured=measureStudioLayout(field),dpr=Math.min(devicePixelRatio||1,2);
   canvasW=measured.width;canvasH=measured.height;
   const sheet=studioPlate(measured);
-  const {plate,phaseRect}=splitStudioPlate(sheet,Boolean(instrument?.enabled));
+  const {plate,phaseRect}=splitStudioPlate(sheet,Boolean(instrument?.enabled),canvasW);
   if(blueprint&&!drag){
     const extra=showComparison?(referenceBlueprint?.cells||[]):[];
     const fitted=fitStudio(blueprint,measured,extra.concat(entry?.editable||[]),{plate,phaseRect,stage:entry?.stageKind});
