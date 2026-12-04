@@ -6,18 +6,20 @@ import { findWitness } from '../investigations.mjs';
 import { materialInfo, glyph } from './materials.mjs';
 import { escapeHTML } from './panels.mjs';
 import { t, isEnglish, entryText, errorText } from './locale.mjs';
+import { formatOrigin, lineageFrame } from './lineage-display.mjs';
 
 const $ = id => document.getElementById(id);
 const copy = value => JSON.parse(JSON.stringify(value));
 // Localize diagnostics for display. Downloaded reports keep the verifier's data.
 function reportText(value) {
   const view = (item, key = '') => {
-    if (typeof item === 'string') return ['', 'message', 'test', 'reason', 'faults'].includes(key) ? errorText(item) : item;
+    if (typeof item === 'string' && ['origin','origins'].includes(key)) return formatOrigin(item);
+    if (typeof item === 'string') return isEnglish() && ['', 'message', 'test', 'reason', 'faults'].includes(key) ? errorText(item) : item;
     if (Array.isArray(item)) return item.map(v => view(v, key));
     if (item && typeof item === 'object') return Object.fromEntries(Object.entries(item).map(([k,v]) => [k, view(v,k)]));
     return item;
   };
-  return typeof value === 'string' ? errorText(value) : JSON.stringify(isEnglish() ? view(value) : value,null,2);
+  return typeof value === 'string' ? errorText(value) : JSON.stringify(view(value),null,2);
 }
 
 export function createDialogs(getState, actions) {
@@ -108,13 +110,14 @@ export function createDialogs(getState, actions) {
     const {evidence}=getState();
     if(!evidence)return;
     const {output,lineage,events}=evidence;
-    const roots=(lineage?.roots??[]).map(r=>`<li><b>${escapeHTML(r.origin)}</b> · T${r.tick} · (${r.x}, ${r.y})</li>`).join('');
+    const frame=lineageFrame(lineage?.roots);
+    const roots=(lineage?.roots??[]).map(r=>`<li><b>${escapeHTML(formatOrigin(r.origin))}</b> · T${r.tick} · (${r.x}, ${r.y})</li>`).join('');
     openModal('PROVENANCE / REAL EVENTS',`<h2>${t('这滴的来处','Where this droplet came from')}</h2>
-      <p>${evidence.branch.toUpperCase()} · ${escapeHTML(output.port)} = ${output.value} · T${output.tick}</p>
+      <p>${evidence.branch.toUpperCase()} · ${escapeHTML(output.port)} = ${output.value}${frame?` · #${frame.number}`:''} · T${output.tick}</p>
       <h3>${t('根发射','Root emissions')}</h3>
       ${roots?`<ul>${roots}</ul>`:`<p>${t('根来源记录已截断。','Root lineage is unavailable.')}</p>`}
       ${evidence.complete?'':`<p>${t('详细路径已截断。','The detailed path is truncated.')}</p>`}
-      <div class="ancestry-list">${events.slice(-150).map(e=>`<button data-evidence-id="${e.id}"><span>T ${e.tick}</span><b>${escapeHTML(e.kind==='input'?e.port:materialInfo(e.type)?.name||e.kind)}</b><span>${e.value}</span></button>`).join('')}</div>`);
+      <div class="ancestry-list">${events.slice(-150).map(e=>`<button data-evidence-id="${e.id}"><span>T ${e.tick}</span><b>${escapeHTML(e.kind==='input'?formatOrigin(e.origin)??e.port:materialInfo(e.type)?.name||e.kind)}</b><span>${e.value}</span></button>`).join('')}</div>`);
     for(const b of $('modal-content').querySelectorAll('[data-evidence-id]'))b.onclick=()=>actions.revisitEvidence(events.find(e=>e.id===+b.dataset.evidenceId));
   }
 

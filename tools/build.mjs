@@ -162,7 +162,8 @@ await copyFile(resolve(ROOT, 'LICENSE'), resolve(DIST, 'LICENSE'));
 
 const sourceEntries = [];
 for (const file of await walk(ROOT)) {
-  if (file.startsWith('dist/') || file.startsWith('node_modules/') || file.startsWith('artifacts/') || file.endsWith('.zip') || file.endsWith('.tar.gz') || file.endsWith('.png') || file.endsWith('.webm')) continue;
+  if (file.startsWith('dist/') || file.startsWith('node_modules/') || file.startsWith('artifacts/') || file.endsWith('.zip') || file.endsWith('.tar.gz') || file.endsWith('.webm')) continue;
+  if (file.endsWith('.png') && !file.startsWith('docs/media/')) continue;
   if (file.startsWith('tools/') || file.startsWith('tests/') || file.startsWith('src/') || file.startsWith('docs/') || freezeLocks.includes(file) || file.startsWith('blueprints/') || file.startsWith('campaign/') || file.startsWith('investigations/') || ['index.html', 'style.css', 'package.json', 'README.md', 'README.en.md', 'LICENSE', 'CONTRACT.md', 'rill-v3-refactor-report.md'].includes(file)) sourceEntries.push({ name: `rill/${file}`, bytes: await readFile(resolve(ROOT, file)) });
 }
 const repairSpec = '.kiro/specs/repair-specimen/requirements.md';

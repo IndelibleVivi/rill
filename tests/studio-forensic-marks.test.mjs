@@ -8,6 +8,7 @@ import { binaryIngress, renderField } from '../src/studio/renderer.mjs';
 import { createPanels } from '../src/studio/panels.mjs';
 import { renderChronograph } from '../src/studio/chronograph.mjs';
 import { getPalette } from '../src/studio/themes.mjs';
+import { STAGE_INSTRUMENTS } from '../src/studio/stage.mjs';
 import { CanvasRecorder } from '../tools/canvas-recorder.mjs';
 
 const width = 1120, height = 700, camera = { x:60,y:62,scale:23 };
@@ -44,8 +45,8 @@ test('equal-value emissions mark precise roots and the physically proven reverse
   assert.deepEqual(marks.roots.b.map(root=>[root.origin,root.tick]).sort(),[['choice#0',0],['data#0',0]]);
   const state = {blueprint:blueprints[0],engine,referenceEngine,experimentInputs,lastComparison,forensicMarks:marks};
   const field = render(state);
-  assert.match(field,/>A data#1 · T1</);
-  assert.match(field,/>B data#0 · T0</);
+  assert.match(field,/>A data#2 · T1</);
+  assert.match(field,/>B data#1 · T0</);
   assert.match(field,/>A Merge · T34 → T63</);
   assert.match(field,/>B Merge · T63 → T64</);
   const trackX=camera.x+34.5*camera.scale, trackY=camera.y+10.5*camera.scale;
@@ -58,8 +59,10 @@ test('equal-value emissions mark precise roots and the physically proven reverse
   const trace = chronology(state);
   assert.match(trace.svg,/>A · Trace</);
   assert.match(trace.svg,/>B · Trace</);
-  assert.ok(trace.hits.some(h=>h.kind==='forensic'&&h.branch==='a'&&h.tick===1&&h.description.includes('data#1')));
-  assert.ok(trace.hits.some(h=>h.kind==='forensic'&&h.branch==='b'&&h.tick===0&&h.description.includes('data#0')));
+  assert.ok(trace.hits.some(h=>h.kind==='forensic'&&h.branch==='a'&&h.tick===1&&h.description.includes('data#2')));
+  assert.ok(trace.hits.some(h=>h.kind==='forensic'&&h.branch==='b'&&h.tick===0&&h.description.includes('data#1')));
+  assert.ok(trace.hits.some(h=>h.kind==='output'&&h.branch==='a'&&h.index===0&&h.frame.number===2));
+  assert.ok(trace.hits.some(h=>h.kind==='output'&&h.branch==='b'&&h.index===0&&h.frame.number===1));
   assert.ok(trace.hits.some(h=>h.kind==='forensic'&&h.branch==='b'&&h.tick===64&&h.description.includes('Merge 34,10')));
   const unpaired = {...state,showComparison:false};
   assert.doesNotMatch(render(unpaired),/data#|Merge ·/);
@@ -134,6 +137,34 @@ test('silent branch marks the exact blocked site, its missing side, and the comp
   assert.match(field,/>B Blocked</);
   assert.match(field,/stroke="#345e82" stroke-width="1.7" stroke-dasharray="3 3"/);
   assert.ok(chronology(state).hits.some(h=>h.kind==='forensic'&&h.branch==='b'&&h.tick===proofTick&&h.description==='Blocked 1,2'));
+});
+
+test('Silent Starvation gives the queued zero, repair frame and open menu separate room in both languages', () => {
+  const entry=STAGE_INSTRUMENTS.find(e=>e.stageKind==='silent');
+  const replay=blueprint=>new Engine(blueprint,{trace:true,provenance:true}).schedule('data',0,0);
+  const engine=replay(entry.blueprint).run(3),referenceEngine=replay(entry.reference).run(3);
+  const lastComparison=observePair(engine,referenceEngine,entry.comparison);
+  const marks=forensicMarks(engine,referenceEngine,lastComparison.first);
+  const gap=(a,b)=>Math.max(a.x-b.x-b.width,b.x-a.x-a.width,a.y-b.y-b.height,b.y-a.y-a.height);
+  const paint=(model)=>renderField(new CanvasRecorder(model.width,model.height),model,450).stage.blocked;
+  for (const english of [false,true]) for (const width of [390,1024,1440]) {
+    const height=844, scale=width===390?28:64;
+    const x=width===390?101:width*.41,y=482;
+    const quickPartsRect={x:Math.max(8,x-103),y:y+scale*.67+20,width:206,height:43};
+    const model={width,height,mode:'stage',entry,blueprint:entry.blueprint,referenceBlueprint:entry.reference,
+      engine,referenceEngine,lastComparison,forensicMarks:marks,english,selected:{x:3,y:3},
+      camera:{x:x-3.5*scale,y:y-3.5*scale,scale},quickPartsRect};
+    const [block]=paint(model);
+    const [zero]=block.queueMarks;
+    assert.deepEqual([zero.cellX,zero.cellY,zero.side,zero.value,zero.bead.hollow],[3,3,2,0,true]);
+    assert.equal(block.waitingValue.text,'0');
+    assert.match(block.label.text,english?/Waiting for the other inlet/:/等待另一入口/);
+    for (const [a,b] of [[zero.bounds,block.repairRect],[zero.bounds,block.label],[zero.bounds,quickPartsRect],
+      [block.repairRect,block.label],[block.repairRect,quickPartsRect],[block.label,quickPartsRect]]) {
+      assert.ok(gap(a,b)>=9,`annotation gap ${gap(a,b)}px at ${width}px`);
+    }
+    assert.deepEqual(paint({...model,engine:replay(entry.blueprint)}),[]);
+  }
 });
 
 test('selected arbitration arrows follow the executed ingress geometry when rotated', () => {

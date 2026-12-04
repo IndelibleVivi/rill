@@ -1,4 +1,5 @@
 import { outputAncestry, outputIndexAtOrdinal } from './evidence.mjs';
+import { birthFrame } from './lineage-display.mjs';
 
 const sameSite = (a,b) => a?.x===b?.x && a?.y===b?.y;
 const sameOutput = (a,b) => a?.port===b?.port && a?.tick===b?.tick && a?.value===b?.value;
@@ -76,11 +77,6 @@ export function stageEvidence(model) {
     for (const path of result.paths) paths.push({branch,index:result.index,event:result.event,...path});
   }
   return {results,paths};
-}
-
-export function birthFrame(origin) {
-  const match=typeof origin==='string' && /#(\d+)$/.exec(origin);
-  return match?{origin,number:Number(match[1])+1}:null;
 }
 
 function frameOf(event,byId,port) {

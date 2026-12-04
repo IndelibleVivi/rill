@@ -44,6 +44,11 @@ def check_default_stage(page, locale):
     page.wait_for_function("RILL_INSPECT().mode === 'stage' && RILL_INSPECT().studio.stageKind === 'twin'")
     expect(page.locator('[data-stage-kind="twin"]')).to_have_attribute("aria-pressed", "true")
     expect(page.locator("#field")).to_be_visible()
+    phase = page.locator("#phase-view")
+    expect(phase).to_be_visible()
+    expect(phase).to_be_enabled()
+    expect(phase).to_have_attribute("aria-pressed", "false")
+    page.wait_for_function("!RILL_INSPECT().studio.layout.phaseRect && !RILL_INSPECT().studio.rendered.phase")
 
 
 def open_scope(page):
@@ -258,6 +263,8 @@ def check_public_case(page, locale, url, example, screenshots=None):
     expect(diff).to_be_visible()
     expect(page.locator("#divergence-a strong")).to_have_text("7")
     expect(page.locator("#divergence-b strong")).to_have_text("7")
+    expect(page.locator("#divergence-a small")).to_have_text("T22 · #2")
+    expect(page.locator("#divergence-b small")).to_have_text("T22 · #1")
     page.wait_for_function("""() => {
         const canvas = document.querySelector('#timeline');
         const context = canvas.getContext('2d');
@@ -267,13 +274,14 @@ def check_public_case(page, locale, url, example, screenshots=None):
         return painted && RILL_INSPECT().studio.timelineHits.some(hit => hit.kind === 'forensic');
     }""")
     capture(page, screenshots, f"{locale}-twin-sevens-trace")
-    for branch, frame in [("a", 1), ("b", 0)]:
+    for branch, frame in [("a", 2), ("b", 1)]:
         page.locator(f"#divergence-{branch}").click()
         page.locator("#divergence-events").click()
         expect(page.locator(".ancestry-list button").first).to_be_visible()
         roots = page.locator("#modal-content li b")
         expect(roots).to_have_count(2)
         assert set(roots.all_inner_texts()) == {f"choice#{frame}", f"data#{frame}"}
+        expect(page.locator("#modal-content")).to_contain_text(f"{branch.upper()} · out = 7 · #{frame} · T22")
         check_view(page, locale, "#modal")
         page.locator("#modal-close").click()
     page.wait_for_function("RILL_INSPECT().caseProgress.witness?.tick === 22")
@@ -308,9 +316,14 @@ def check_public_case(page, locale, url, example, screenshots=None):
     page.wait_for_function("RILL_INSPECT().mode === 'sketch' && RILL_INSPECT().reference")
     assert page.evaluate("RILL_INSPECT().comparison?.first?.reason") == "lineage"
 
+    phase = page.locator("#phase-view")
+    expect(phase).to_have_attribute("aria-pressed", "false")
     page.locator("#instrument-settings summary").click()
     page.locator("#instrument-settings [data-pitch]").first.select_option("3")
-    expect(page.locator("#phase-view")).to_have_attribute("aria-pressed", "true")
+    expect(phase).to_have_attribute("aria-pressed", "false")
+    phase.click()
+    expect(phase).to_have_attribute("aria-pressed", "true")
+    page.wait_for_function("RILL_INSPECT().studio.rendered.phase?.dial")
     mapping = page.evaluate("RILL_INSPECT().instrument")
     assert mapping["enabled"] and {"port": "out", "pitch": 3} in mapping["bindings"]
     open_notes(page)
@@ -415,13 +428,14 @@ def check_forensics(page, dist, locale):
     for branch, ordinal in [("a", 1), ("b", 0)]:
         origins = {f"choice#{ordinal}", f"data#{ordinal}"}
         assert {root["origin"] for root in marks["roots"][branch]} == origins
+        displayed = {f"choice#{ordinal + 1}", f"data#{ordinal + 1}"}
         upstream = marks["operations"][branch]
         assert upstream["kind"] == "emit" and upstream["tick"] < marks["later"][branch]["tick"]
         descriptions = [
             hit["description"] for hit in state["studio"]["timelineHits"]
             if hit["kind"] == "forensic" and hit["branch"] == branch
         ]
-        assert all(any(origin in text for text in descriptions) for origin in origins), descriptions
+        assert all(any(origin in text for text in descriptions) for origin in displayed), descriptions
         assert any(f"{upstream['x']},{upstream['y']}" in text for text in descriptions)
 
     page.locator("#jump-divergence").click()
@@ -434,7 +448,7 @@ def check_forensics(page, dist, locale):
         check_view(page, locale, "#modal")
         roots = page.locator("#modal-content li b")
         expect(roots).to_have_count(2)
-        assert set(roots.all_inner_texts()) == {f"choice#{ordinal}", f"data#{ordinal}"}
+        assert set(roots.all_inner_texts()) == {f"choice#{ordinal + 1}", f"data#{ordinal + 1}"}
         expect(page.locator(".ancestry-list button").first).to_be_visible()
         page.locator("#modal-close").click()
     check_view(page, locale, "#app")

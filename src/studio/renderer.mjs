@@ -5,7 +5,8 @@ import { occupiedBounds } from './layout.mjs';
 import { t } from './locale.mjs';
 import { selectedArbitration } from './evidence.mjs';
 import { drawPolar } from './polar.mjs';
-import { birthFrame, fieldMotion, stageEvidence } from './stage-evidence.mjs';
+import { fieldMotion, stageEvidence } from './stage-evidence.mjs';
+import { formatOrigin, visibleOutputFrame } from './lineage-display.mjs';
 
 const TAU = Math.PI * 2;
 const MONO = '"SFMono-Regular", Consolas, "Liberation Mono", "Noto Sans CJK SC", "PingFang SC", monospace';
@@ -290,7 +291,7 @@ function drawForensicMarks(ctx,m,p,curved=false) {
     for (const site of curved&&(m.inspectedOutput||m.evidence)?[]:rootSites.values()) {
       const q=point(m,site[0].x,site[0].y);
       circle(ctx,q.x,q.y,s*(i?.49:.37));
-      badges.push({q,sign,color,text:`${tag} ${site.map(root=>`${root.origin} · T${root.tick}`).join(' / ')}`});
+      badges.push({q,sign,color,text:`${tag} ${site.map(root=>`${formatOrigin(root.origin)} · T${root.tick}`).join(' / ')}`});
     }
     if (operation) {
       const q=point(m,operation.x,operation.y),edge=s*(i?.94:.71);
@@ -463,7 +464,7 @@ function drawStageRoots(ctx,m,p,occupied,lineages) {
     ctx.setLineDash([]);
     const near=root.port==='choice'?{x:q.x+Math.max(45,s*.61+52),y:q.y+sign*11}:{x:q.x,y:q.y+sign*distance};
     const placements=[near,{x:q.x,y:q.y+sign*(distance+19)},{x:q.x+Math.max(32,s),y:q.y+sign*distance},{x:q.x,y:q.y-sign*distance}];
-    const box=placeInk(ctx,m,p,occupied,`${branch.toUpperCase()} ${root.origin} · T${root.tick}`,placements,color,s<18?9:11);
+    const box=placeInk(ctx,m,p,occupied,`${branch.toUpperCase()} ${formatOrigin(root.origin)} · T${root.tick}`,placements,color,s<18?9:11);
     if (!box) continue;
     const target={x:clamp(q.x,box.x,box.x+box.width),y:clamp(q.y,box.y,box.y+box.height)};
     const dx=target.x-q.x,dy=target.y-q.y,length=Math.hypot(dx,dy);
@@ -471,7 +472,7 @@ function drawStageRoots(ctx,m,p,occupied,lineages) {
       ctx.lineWidth=.75;ctx.strokeStyle=color;
       line(ctx,[[q.x+dx*r/length,q.y+dy*r/length],[target.x,target.y]]);
     }
-    labels.push({...box,origin:root.origin,branch});
+    labels.push({...box,origin:root.origin,port:root.port,branch});
   }
   ctx.restore();
   return labels;
@@ -592,29 +593,93 @@ function drawTwinScale(ctx,m,p,pigment,occupied,merge,now) {
   return {cellX:12,cellY:5,x,y,label:labelBox,rings,events:merge.map(({branch,event,frame})=>({branch,tick:event.tick,value:event.value,origin:frame?.origin??null,frame:frame?.number??null})),pulse:pulse?{branch:pulse.branch,tick:pulse.event.tick,active}:null,active};
 }
 
-function drawSilentBlock(ctx,m,p,pigment,occupied,now) {
-  const evidence=m.forensicMarks?.blockedCells?.filter(site=>site.branch==='a'||m.showComparison)??[];
-  const cases=evidence.length?evidence:[['a',m.engine],['b',m.showComparison?m.referenceEngine:null]].flatMap(([branch,e])=>(e?.quiescence()?.blockedCells??[]).map(site=>({...site,branch})));
+function silentSites(m) {
+  const evidence=m.forensicMarks?.blockedCells??[];
+  return [['a',m.engine],['b',m.showComparison?m.referenceEngine:null]].flatMap(([branch,engine])=>
+    (engine?.quiescence()?.blockedCells??[]).map(site=>{
+      const witness=evidence.find(mark=>mark.branch===branch&&mark.x===site.x&&mark.y===site.y);
+      const queues=engine.inspect(site.x,site.y).queues;
+      return {...site,branch,tick:witness?.tick,queued:site.waitingSides.map(side=>({side,value:queues[side][0]}))};
+    }));
+}
+
+function drawSilentQueueMark(ctx,m,p,occupied,site,q,radius,color,{side,value}) {
+  const scene=fieldScene(m),text=String(value),size=12;
+  ctx.save();ctx.font=`${size}px ${MONO}`;
+  const textWidth=ctx.measureText(text).width;
+  const width=22+textWidth,height=18,edge=radius+13;
+  const [dx,dy]=DIRS[side];
+  const nearX=q.x+dx*(edge+width/2),nearY=q.y+dy*(edge+height/2);
+  const tx=Math.abs(dy)*(edge+width/2),ty=Math.abs(dx)*(edge+height/2);
+  // Leave the half-cell ingress free. An engraved bead and its value sit beside
+  // the corner of the exact blocked site, where the frame cannot cross the zero.
+  const positions=[
+    {x:nearX-tx,y:nearY-ty},
+    {x:nearX+tx,y:nearY+ty},
+    {x:q.x,y:q.y-edge-height/2},
+    {x:q.x,y:q.y+edge+height/2},
+  ];
+  let result=null;
+  for (const pos of positions) {
+    const x=clamp(pos.x-width/2,scene.x+3,scene.x+scene.width-width-3);
+    const y=clamp(pos.y-height/2,scene.y+3,scene.y+scene.height-height-3);
+    const bounds={x,y,width,height};
+    if (occupied.some(other=>intersects(bounds,other,9))) continue;
+    ctx.fillStyle=p.bg;ctx.fillRect(x,y,width,height);
+    const bead={x:x+8,y:y+height/2,radius:4.5,hollow:value===0};
+    ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=1.35;
+    circle(ctx,bead.x,bead.y,bead.radius,!bead.hollow);
+    const waitingValue={text,x:x+17,y,width:textWidth,height};
+    ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(text,waitingValue.x,bead.y);
+    const endX=clamp(q.x,x,x+width),endY=clamp(q.y,y,y+height);
+    const fromX=clamp(endX,q.x-radius,q.x+radius),fromY=clamp(endY,q.y-radius,q.y+radius);
+    const length=Math.hypot(endX-fromX,endY-fromY);
+    if (length>10) {
+      const tx=(endX-fromX)*3/length,ty=(endY-fromY)*3/length;
+      ctx.strokeStyle=p.outline;ctx.lineWidth=.8;
+      line(ctx,[[fromX+tx,fromY+ty],[endX-tx,endY-ty]]);
+    }
+    occupied.push(bounds);
+    result={cellX:site.x,cellY:site.y,side,value,bounds,bead,waitingValue};
+    break;
+  }
+  ctx.restore();
+  return result;
+}
+
+function drawSilentBlock(ctx,m,p,pigment,occupied,now,cases) {
   const s=m.camera.scale,blocked=[];
   for (const site of cases) {
     const q=point(m,site.x,site.y);
     if (!contains(fieldScene(m),q)) continue;
     const radius=Math.max(5,s*.55),color=pigment[site.branch];
     const phase=m.reducedMotion ? .5 : (now%1600)/1600;
-    const pulseRadius=radius*(.64+.43*phase);
+    const pulseRadius=radius*(.64+.26*phase),stroke=1.35,extent=radius+stroke/2;
+    const repairRect={x:q.x-extent,y:q.y-extent,width:extent*2,height:extent*2};
     ctx.save();ctx.strokeStyle=color;ctx.globalAlpha=.55*(1-phase);ctx.lineWidth=1.4;
     circle(ctx,q.x,q.y,pulseRadius);
-    ctx.globalAlpha=1;ctx.lineWidth=1.35;ctx.setLineDash([4,4]);
+    ctx.globalAlpha=1;ctx.lineWidth=stroke;ctx.setLineDash([4,4]);
     ctx.strokeRect(q.x-radius,q.y-radius,radius*2,radius*2);ctx.setLineDash([]);
     for (const side of site.missingSides) {
       const [dx,dy]=DIRS[side],x=q.x+dx*radius,y=q.y+dy*radius,arm=Math.max(3,s*.16);
       line(ctx,[[x-dy*arm,y+dx*arm],[x+dy*arm,y-dx*arm]]);
     }
     ctx.restore();
+    const menu=m.quickPartsRect;
+    const reserve=(rect,gap)=>({x:rect.x-gap,y:rect.y-gap,width:rect.width+gap*2,height:rect.height+gap*2});
+    const nearby=[...occupied,repairRect];
+    if (menu) nearby.push(menu);
+    const queueMarks=site.queued.map(drop=>drawSilentQueueMark(ctx,m,p,nearby,site,q,radius,color,drop)).filter(Boolean);
     const text=`${site.branch.toUpperCase()} · ${t('等待另一入口','Waiting for the other inlet',m.english)}`;
-    const d=Math.max(16,s*.85);
-    const labelBox=placeInk(ctx,m,p,occupied,text,[{x:q.x,y:q.y+d},{x:q.x,y:q.y-d},{x:q.x,y:q.y+d+20}],color,s<20?9:11);
-    blocked.push({...site,projected:q,pulseRadius,label:labelBox});
+    const d=radius+23,side=Math.max(28,s*.75);
+    const clear=[...occupied,reserve(repairRect,9),...queueMarks.map(mark=>reserve(mark.bounds,8))];
+    if (menu) clear.push(reserve(menu,9));
+    const positions=[{x:q.x,y:q.y-d},{x:q.x+side,y:q.y-d},{x:q.x,y:q.y-d-32},{x:q.x,y:q.y+d},{x:q.x,y:q.y-d-64}];
+    const labelBox=placeInk(ctx,m,p,clear,text,positions,color,s<20?9:11);
+    occupied.push(repairRect,...queueMarks.map(mark=>mark.bounds));
+    if (labelBox) occupied.push(labelBox);
+    const waitingValue=queueMarks.find(mark=>mark.value===0)?.waitingValue??queueMarks[0]?.waitingValue??null;
+    blocked.push({...site,projected:q,pulseRadius,repairRect,queueMarks,waitingValue,label:labelBox});
   }
   return blocked;
 }
@@ -636,12 +701,13 @@ function waitingState(engine) {
   return result;
 }
 
-function drawWaiting(ctx, m, p, now) {
+function drawWaiting(ctx, m, p, now, engravedBlocks) {
   const waiting = waitingState(m.engine), s = m.camera.scale;
   const staticWaiting=m.reducedMotion||m.mode==='stage'&&m.entry?.stageKind==='silent';
   const count = waiting.reduce((n,w) => n + w.count,0);
   if (s < 8) return count;
   for (const w of waiting) {
+    if (engravedBlocks.some(site=>site.branch==='a'&&site.x===w.tile.x&&site.y===w.tile.y)) continue;
     const q = point(m,w.tile.x,w.tile.y), pulse = staticWaiting ? .5 : (Math.sin(now / 580 + w.tile.x * .4) + 1) / 2;
     ctx.save();ctx.strokeStyle = p.brass;ctx.fillStyle = p.brass;
     ctx.globalAlpha = .08 + pulse * .06;circle(ctx,q.x,q.y,s * (.58 + pulse * .055),true);
@@ -743,7 +809,7 @@ function outputBadge(ctx, m, p, pigment, q, event, branch, index, offset, diverg
   const text=`${prefix}${event.value}${frame?` · #${frame.number}`:''}`;
   const color=isStage?pigment[branch]:branch==='b'?p.blue:divergence?p.red:traced?p.signal:p.ink;
   ctx.save();ctx.font = `600 12px ${MONO}`;const width = Math.max(38,ctx.measureText(text).width + 16);
-  const distance=Math.max(isStage?width*.5+m.camera.scale*.53+8:33,m.camera.scale*.95),scene=isStage?fieldScene(m):m.cameraFitted?m.sceneRect:null;
+  const distance=Math.max(isStage||frame?width*.5+m.camera.scale*.53+8:33,m.camera.scale*.95),scene=isStage?fieldScene(m):m.cameraFitted?m.sceneRect:null;
   let x=q.x+distance,y=q.y+offset;
   if(scene){
     const right=scene.x+scene.width-width/2-2;
@@ -782,9 +848,8 @@ function drawOutputs(ctx, m, p, pigment, stageResults) {
     const q = point(m,cell.x,cell.y), aa = ma.get(cell.label), bb = m.showComparison ? mb.get(cell.label) : null;
     if (m.mode==='stage' && !contains(fieldScene(m),q)) continue;
     const divergence = m.showComparison && m.referenceEngine && m.lastComparison?.first?.port === cell.label && (aa || bb);
-    const frame = result => birthFrame(result?.paths?.find(path=>path.root.port==='data')?.root.origin);
-    if (aa) outputHits.push(outputBadge(ctx,m,p,pigment,q,aa.event,'a',aa.index,bb ? -14 : 0,divergence,frame(aa)));
-    if (bb) outputHits.push(outputBadge(ctx,m,p,pigment,q,bb.event,'b',bb.index,aa ? 14 : 0,divergence,frame(bb)));
+    if (aa) outputHits.push(outputBadge(ctx,m,p,pigment,q,aa.event,'a',aa.index,bb ? -14 : 0,divergence,visibleOutputFrame(m,'a',aa.index,aa.event)));
+    if (bb) outputHits.push(outputBadge(ctx,m,p,pigment,q,bb.event,'b',bb.index,aa ? 14 : 0,divergence,visibleOutputFrame(m,'b',bb.index,bb.event)));
     if (divergence && m.mode!=='stage') {
       ctx.save();ctx.strokeStyle = p.red;ctx.lineWidth = 1.5;circle(ctx,q.x,q.y,s * .57);
       if (s >= 26) label(ctx,`≠ T${m.lastComparison.first.tick}`,q.x,q.y + s * .86,'center',p,p.red,11,m.cameraFitted?m.sceneRect:null);
@@ -829,11 +894,12 @@ function drawSelection(ctx, m, p) {
   }
 }
 
-function drawIngressHints(ctx,m,p,map) {
+function drawIngressHints(ctx,m,p,map,engravedBlocks) {
   if (m.drawing) return;
   const tile=[m.hovered,m.selected].map(site=>site&&map.get(key(site.x,site.y)))
     .find(cell=>pairedInputs.has(cell?.type));
   if (!tile) return;
+  if (engravedBlocks.some(site=>site.x===tile.x&&site.y===tile.y)) return;
   const queues=m.engine.inspect(tile.x,tile.y)?.queues,s=m.camera.scale,q=point(m,tile.x,tile.y);
   ctx.save();ctx.strokeStyle=p.ink;ctx.lineWidth=1.25;ctx.lineCap='round';
   for (const {role,side,count} of binaryIngress(tile,queues)) {
@@ -881,6 +947,7 @@ export function renderField(ctx, model, now = 0) {
   if(!m.transparentPaper){ctx.fillStyle=p.bg;ctx.fillRect(0,0,m.width,m.height);}
   const info = {outputHits:[],portLabels:[],parameterHits:[],lineages:[],droplets:[],frames:[],syncFlash:null,firstDropGuide:false,animationActive:false,waitingCount:0,pendingSourceCount:0,phase:null,circuitBounds:null,stage:null};
   if (!m.blueprint || !m.engine) {ctx.restore();return info;}
+  const engravedBlocks=silent?silentSites(m):[];
   const cells = m.blueprint.cells, map = new Map(cells.map(c => [key(c.x,c.y),c])), s = m.camera.scale;
   const bounds=occupiedBounds(m.blueprint,m.showComparison?m.referenceBlueprint?.cells:undefined);
   const topLeft=point(m,bounds.minX,bounds.minY);
@@ -911,7 +978,7 @@ export function renderField(ctx, model, now = 0) {
   drawGhostStructure(ctx,m,p,map);drawRepairSites(ctx,m,p);
   drawTrialTrail(ctx,m,p,progress);
   const evidencePulse=!m.drawing&&!info.lineages.length&&!isStage&&drawEvidence(ctx,m,p,now);
-  info.waitingCount = drawWaiting(ctx,m,p,now);
+  info.waitingCount = drawWaiting(ctx,m,p,now,engravedBlocks);
   const ripple=!silent&&drawRipples(ctx,m,p,now),scene=fieldScene(m);
   for (const flight of m.engine.flights || []) {
     const drop=drawDroplet(ctx,flight,m,p,pigment,progress);
@@ -927,7 +994,7 @@ export function renderField(ctx, model, now = 0) {
   info.outputHits=m.drawing?[]:drawOutputs(ctx,m,p,pigment,isStage?observed.results:null);drawSelection(ctx,m,p);drawTrialFault(ctx,m,p);
   info.pendingSourceCount=drawSourceReadiness(ctx,m,p,now,info.portLabels);
   if (!isStage) drawForensicMarks(ctx,m,p,Boolean(info.lineages.length));
-  drawIngressHints(ctx,m,p,map);
+  drawIngressHints(ctx,m,p,map,engravedBlocks);
   const occupied=[...info.portLabels,...info.outputHits.map(({x,y,width,height})=>({x:x-width/2,y:y-height/2,width,height}))];
   info.parameterHits=drawParameterHandles(ctx,m,p,occupied,handles);
   const labelledTraces=isStage||m.inspectedOutput||m.evidence||!m.forensicMarks?.roots?.a?.length;
@@ -952,9 +1019,9 @@ export function renderField(ctx, model, now = 0) {
   if (isStage) {
     const mergeEvents=twin?[...live.merge.map(event=>({...event,branch:'a'})),...(reference?.merge??[]).map(event=>({...event,branch:'b'}))]:[];
     const merge=twin?drawTwinScale(ctx,m,p,pigment,occupied,mergeEvents,now):null;
-    const blocked=silent?drawSilentBlock(ctx,m,p,pigment,occupied,now):[];
+    const blocked=silent?drawSilentBlock(ctx,m,p,pigment,occupied,now,engravedBlocks):[];
     const parameterGuide=twin&&!m.running?drawTwinGuide(ctx,m,p,occupied,info.parameterHits):null;
-    const labelledRoots=new Set(rootLabels.map(({origin})=>origin.split('#')[0]));
+    const labelledRoots=new Set(rootLabels.map(({port})=>port));
     if (m.labels) for (const {c,q} of materials) {
       if (!c.label || c.label.startsWith('_') || labelledRoots.has(c.label) || !contains(scene,q)) continue;
       const d=Math.max(14,s*.75);

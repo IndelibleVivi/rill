@@ -187,6 +187,57 @@ def assert_field_target(page, point):
     assert page.evaluate("([x,y]) => document.elementFromPoint(x,y)?.id === 'field'", point), point
 
 
+def rect_clearance(a, b):
+    dx = max(0, a["x"] - b["x"] - b["width"], b["x"] - a["x"] - a["width"])
+    dy = max(0, a["y"] - b["y"] - b["height"], b["y"] - a["y"] - a["height"])
+    return (dx * dx + dy * dy) ** 0.5
+
+
+def phase_fit(page, enabled):
+    phase = page.locator("#phase-view")
+    expect(phase).to_be_visible()
+    expect(phase).to_be_enabled()
+    expect(phase).to_have_attribute("aria-pressed", str(enabled).lower())
+    if enabled:
+        wait_state(page, "s.studio.rendered?.phase?.dial && s.studio.layout.phaseRect")
+    else:
+        wait_state(page, "!s.studio.rendered?.phase && !s.studio.layout.phaseRect")
+    settle(page)
+    fit = read(page, """({camera:s.studio.camera,fitted:s.studio.cameraFitted,circuit:s.studio.rendered.circuitBounds,
+        plate:s.studio.layout.plate,phase:s.studio.layout.phaseRect,dial:s.studio.rendered.phase?.dial?.diameter ?? null})""")
+    assert fit["fitted"] and fit["circuit"] and fit["plate"], fit
+    circuit, plate = fit["circuit"], fit["plate"]
+    circuit_center = circuit["x"] + circuit["width"] / 2
+    plate_center = plate["x"] + plate["width"] / 2
+    assert abs(circuit_center - plate_center) <= 1, fit
+    if enabled:
+        assert rect_clearance(circuit, fit["phase"]) >= 2, fit
+        assert rect_clearance(plate, fit["phase"]) >= 8, fit
+    else:
+        assert abs(plate_center - page.viewport_size["width"] / 2) <= 1, fit
+    return fit
+
+
+def phase_roundtrip(page, enabled):
+    phase_fit(page, enabled)
+    if read(page, "s.studio.running"):
+        page.locator("#play").click()
+    wait_state(page, "!s.studio.running")
+    initial = phase_fit(page, enabled)
+    tick = read(page, "s.tick")
+    phase = page.locator("#phase-view")
+    phase.click()
+    toggled = phase_fit(page, not enabled)
+    closed, opened = (toggled, initial) if enabled else (initial, toggled)
+    assert opened["plate"]["width"] < closed["plate"]["width"] and opened["camera"] != closed["camera"]
+    assert read(page, "s.tick") == tick
+    phase.click()
+    restored = phase_fit(page, enabled)
+    assert read(page, "s.tick") == tick
+    assert restored == initial, (initial, restored)
+    return {"default": initial, "toggled": toggled, "restored": restored, "tick": tick}
+
+
 def choose_stage(page, key):
     choice = page.locator(f'#stage-switch [data-stage-kind="{key}"]')
     expect(choice).to_be_visible()
@@ -252,6 +303,7 @@ def load_default(page, locale):
     assert first["running"] and first["tick"] < 28, first
     wait_state(page, "s.tick === 28 && !s.studio.running && s.comparison?.first?.reason === 'lineage'")
     expect(page.locator("#tick-label")).to_have_text(re.compile(r"T\s*0*28$"))
+    phase_fit(page, False)
     return first
 
 
@@ -286,6 +338,34 @@ def twin_evidence(page, result):
                       "timelineMarks": timeline, "convergenceEvents": marks["operations"]}
 
 
+def numbered_sources(page, expected):
+    stage = read(page, "s.studio.rendered.stage")
+    badges = read(page, "s.studio.outputHits")
+    assert len(badges) == len(expected), badges
+    source_labels = stage["rootLabels"]
+    for branch, value, roots in expected:
+        branch_name = branch.upper()
+        badge = next(item for item in badges if item["branch"] == branch)
+        assert badge["event"]["value"] == value
+        data_root = next((root for root in roots if root[0] == "data"))
+        frame = data_root[1] + 1
+        assert badge["text"] == f"{branch_name} {value} · #{frame}", badge
+        assert badge["frame"] == {"origin": f"data#{frame - 1}", "number": frame}, badge
+        branch_labels = [label for label in source_labels if label["branch"] == branch]
+        assert sorted((label["origin"], label["text"]) for label in branch_labels) == sorted(
+            (f"{port}#{index}", f"{branch_name} {port}#{index + 1} · T{tick}") for port, index, tick in roots
+        ), branch_labels
+        for label in branch_labels:
+            assert label["width"] > 0 and label["height"] > 0, label
+            assert_field_target(page, rect_position(page, label["x"] + label["width"]/2,
+                                                    label["y"] + label["height"]/2))
+    return {"outputBadges": badges, "sourceLabels": source_labels}
+
+
+TWIN_FRAMES = [("a", 7, [("data", 1, 1), ("choice", 1, 1)]), ("b", 7, [("data", 0, 0), ("choice", 0, 0)])]
+SILENT_FRAME = [("b", 0, [("data", 0, 0)])]
+
+
 def twin_arcs(page):
     settle(page)
     stage = read(page, "s.studio.rendered.stage")
@@ -297,7 +377,8 @@ def twin_arcs(page):
     assert_field_target(page, rect_position(page, merge["x"], merge["y"]))
     guide = stage["parameterGuide"]
     assert guide["lines"] and "调节延迟" in guide["text"] and "两滴 7" in guide["text"], guide
-    badges = read(page, "s.studio.outputHits")
+    numbering = numbered_sources(page, TWIN_FRAMES)
+    badges = numbering["outputBadges"]
     assert [(hit["branch"], hit["event"]["tick"], hit["text"]) for hit in badges] == [
         ("a", 22, "A 7 · #2"), ("b", 22, "B 7 · #1")
     ], badges
@@ -375,7 +456,7 @@ def twin_arcs(page):
     wait_state(page, """s.studio.rendered.stage.lineages.some(path => path.branch==='b' && path.emphasized)
         && !s.studio.rendered.stage.lineages.some(path => path.branch==='a' && path.emphasized)""")
     return {"merge": merge, "arcs": paths, "inkSamples": ink_samples,
-            "outputBadges": badges, "parameterHandles": handles, "guide": guide, "hoverEmphasis": "b"}
+            **numbering, "parameterHandles": handles, "guide": guide, "hoverEmphasis": "b"}
 
 
 def drag_parameter(page, x, y, before, after, *, playing=False):
@@ -478,18 +559,20 @@ def tide_output_badges(page):
       return {badges,collisions};
     }""")
     assert len(result["badges"]) == 3 and not result["collisions"], result
+    assert sorted(badge["text"] for badge in result["badges"]) == ["1", "2", "3"], result
     return result["badges"]
 
 
 def screenshot_tides(page, out, result, name):
     # Wait for real overlapping arrivals to furnish several chords. The live
     # viewport continues running during the screenshot.
-    wait_state(page, """s.studio.running && s.tick >= 100 && s.tick <= 170
-        && s.studio.rendered.phase?.chords.length >= 2""")
+    wait_state(page, """s.studio.running && s.tick >= 162 && s.tick <= 172
+        && s.studio.rendered.phase?.chords.length >= 9""")
     frame = read(page, """({tick:s.tick,running:s.studio.running,
         diameter:s.studio.rendered.phase.dial.diameter,chords:s.studio.rendered.phase.chords})""")
     bounds = (150, 180) if page.viewport_size["width"] <= 1024 else (220, 280)
     assert bounds[0] <= frame["diameter"] <= bounds[1], frame["diameter"]
+    frame["phaseFit"] = phase_fit(page, True)
     frame["outputBadges"] = tide_output_badges(page)
     screenshot(page, out, result, name)
     assert read(page, "s.studio.running")
@@ -501,7 +584,7 @@ def tides(page, out, result):
     wait_state(page, "s.studio.rendered?.phase?.dial")
     phase = read(page, "s.studio.rendered.phase")
     assert phase["dial"]["diameter"] >= 200, phase
-    expect(page.locator("#phase-view")).to_have_attribute("aria-pressed", "true")
+    phase_fit(page, True)
     advance_sixty(page)
     layout(page, result, "threeTides")
     original, original_channels, _ = phase_sample(page, paired=False)
@@ -571,6 +654,7 @@ def silent_motion(page, site):
 def silent(page, out, result):
     choose_stage(page, "silent")
     wait_state(page, "s.tick === 3 && !s.studio.running && s.comparison?.first")
+    result["phase"] = phase_roundtrip(page, False)
     expect(page.locator("#stage-status")).to_be_visible()
     expect(page.locator("#stage-status")).to_have_attribute("data-state", "silent")
     first = read(page, "s.comparison.first")
@@ -582,6 +666,7 @@ def silent(page, out, result):
     site = next((site for site in blocked if site["x"] == site["y"] == 3 and site["missingSides"] and site["label"]), None)
     assert site, blocked
     result["silent"] = {"first": first, "status": status, "outletMark": outlet, "blocked": blocked}
+    result["silent"].update(numbered_sources(page, SILENT_FRAME))
     result["silent"]["motionPreferences"] = silent_motion(page, site)
     layout(page, result, "silentStarvation")
 
@@ -597,6 +682,14 @@ def silent(page, out, result):
     expect(track).to_have_attribute("aria-pressed", "false")
     page.mouse.move(0, 0)
     expect(page.locator("#material-hint")).to_be_hidden()
+    settle(page)
+    site = read(page, "s.studio.rendered.stage.blocked.find(site=>site.x===3 && site.y===3)")
+    waiting = site["waitingValue"]
+    assert waiting and waiting["text"] == "0" and waiting["width"] > 0, site
+    clearance = {"repairFrame": rect_clearance(waiting, site["repairRect"]),
+                 "waitingLabel": rect_clearance(waiting, site["label"])}
+    assert min(clearance.values()) >= 2, (clearance, site)
+    result["silent"]["waitingZero"] = {"value": waiting, "clearanceCssPx": clearance}
     screenshot(page, out, result, "04-zh-home-silent-starvation")
     layout(page, result, "silentQuickParts")
     track.click()
@@ -638,6 +731,7 @@ def twin_desktop(page, out, result):
     layout(page, result, "twinDark")
     page.locator("#theme-toggle").click()
     wait_state(page, "s.tick === 28 && !s.studio.running")
+    result["phase"] = phase_roundtrip(page, False)
     twin_evidence(page, result)
     result["twin"]["canvasEvidence"] = twin_arcs(page)
 
@@ -663,6 +757,7 @@ def alternate(page, out, result, locale, size):
     else:
         layout(page, result, "narrowPaper", minimum=0)
     twin_evidence(page, result)
+    result["twin"].update(numbered_sources(page, TWIN_FRAMES))
     for key in ("tides", "silent", "twin"):
         choose_stage(page, key)
         if key == "tides":
@@ -673,8 +768,11 @@ def alternate(page, out, result, locale, size):
                 advance_sixty(page)
         elif key == "silent":
             wait_state(page, "s.tick === 3 && !s.studio.running")
+            phase_fit(page, False)
+            result["silentNumbering"] = numbered_sources(page, SILENT_FRAME)
         else:
             wait_state(page, "s.tick === 28 && !s.studio.running")
+            phase_fit(page, False)
         if locale == "en":
             english(page)
         if size == NARROW:
@@ -734,6 +832,26 @@ def cross_modes(page, out, result):
             wait_state(page, "s.studio.rendered?.phase")
             visited[mode]["phaseDial"] = read(page, "s.studio.rendered.phase.dial")
     result["visited"] = visited
+
+
+def phase_defaults(page, _out, result):
+    first_url = page.url.split("#", 1)[0]
+    routes = [
+        ("stage", "stage/twin-sevens", False),
+        ("stage", "stage/silent-starvation", False),
+        ("stage", "stage/three-tides", True),
+        ("master", "explore/masterworks/rhythm", True),
+        ("campaign", "play/campaign/06-return", True),
+        ("investigation", "play/investigations/05-returns", True),
+    ]
+    nonperiodic_cases = ["01-permission", "02-crossing", "03-overtake", "04-mux", "06-twin-sevens"]
+    routes.extend(("investigation", "play/investigations/" + case, False) for case in nonperiodic_cases)
+    result["phaseDefaults"] = visits = {}
+    for mode, route, enabled in routes:
+        route_id = route.rsplit("/", 1)[-1]
+        page.goto(f"{first_url}#{route}")
+        wait_state(page, f"s.mode === '{mode}' && s.id === '{route_id}' && s.studio.rendered.circuitBounds")
+        visits[route] = phase_roundtrip(page, enabled)
 
 
 def parameter_plate(page, _out, result):
@@ -859,6 +977,8 @@ def main():
                  partial(alternate, locale="en", size=DESKTOP))
         scenario(browser, dist, out, summary, "crossModesDesktop", ZH, DESKTOP, cross_modes)
         scenario(browser, dist, out, summary, "crossModesNarrow", ZH, NARROW, cross_modes)
+        scenario(browser, dist, out, summary, "phaseDefaultsDesktop", ZH, DESKTOP, phase_defaults)
+        scenario(browser, dist, out, summary, "phaseDefaultsNarrow", EN, NARROW, phase_defaults)
         scenario(browser, dist, out, summary, "parameterPlate", EN, DESKTOP, parameter_plate)
         with ThreadingHTTPServer(("127.0.0.1", 0), partial(StaticHandler, directory=str(dist))) as server:
             thread = Thread(target=server.serve_forever, daemon=True)

@@ -7,6 +7,7 @@ import { materialInfo, probeHint, canUseProbe, glyph } from './materials.mjs';
 import { entryText, t } from './locale.mjs';
 import { selectedArbitration } from './evidence.mjs';
 import { binaryIngress } from './renderer.mjs';
+import { lineageFrame } from './lineage-display.mjs';
 
 export const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -364,9 +365,10 @@ export function createPanels(getState,actions){
     port.title=comparison.port;
     $('divergence-ordinal').textContent=`#${comparison.index+1}`;
     $('divergence-ordinal').title=t(`该端口第 ${comparison.index+1} 滴`,`Drop ${comparison.index+1} at this port`);
-    for(const [branch,output] of [['a',comparison.left],['b',comparison.right]]){
+    for(const [branch,key,output] of [['a','left',comparison.left],['b','right',comparison.right]]){
       const button=$(`divergence-${branch}`), side=branch.toUpperCase();
-      const timing=output?`T${output.tick}`:t('无抵达','No arrival');
+      const frame=lineageFrame(comparison.lineage?.[key]);
+      const timing=output?`T${output.tick}${frame?` · #${frame.number}`:''}`:t('无抵达','No arrival');
       button.querySelector('small').textContent=timing;
       button.querySelector('strong').textContent=output?.value??'—';
       button.disabled=!output;
@@ -395,10 +397,11 @@ export function createPanels(getState,actions){
     box.hidden=!evidence||Boolean(evidence.comparison);
     if(box.hidden)return;
     const ev=evidence.output,prefix=referenceBlueprint&&showComparison?`${evidence.branch.toUpperCase()} · `:'';
+    const frame=lineageFrame(evidence.lineage?.roots),caption=`${prefix}${esc(ev.port)} = ${ev.value}${frame?` · #${frame.number}`:''}`;
     const route=mode==='campaign'?t('青灰行迹记录这滴的来处。','The slate-blue trace follows this drop back to its source.')
       :t('朱红线路记录这滴的来处。','The red trace follows this drop back to its source.');
     const count=evidence.events.length;
-    box.innerHTML=`<div class="evidence-caption"><b>${prefix}${esc(ev.port)} = ${ev.value}</b><button id="clear-evidence" class="text-button">${t('收起','Hide')}</button></div>
+    box.innerHTML=`<div class="evidence-caption"><b>${caption}</b><button id="clear-evidence" class="text-button">${t('收起','Hide')}</button></div>
       <p>${route}${evidence.complete?'':t('较早的记录已超出保留窗口。',' Earlier events are outside the retained window.')}</p>
       <button id="evidence-details" class="text-button">${t(`${count} 条真实事件 ↗`,`${count} Recorded ${count===1?'Event':'Events'} ↗`)}</button>`;
     on('clear-evidence',actions.clearEvidence);on('evidence-details',actions.showEvidenceDetails);

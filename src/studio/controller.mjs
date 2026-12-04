@@ -268,7 +268,11 @@ function restoreBoundProbes() {
 }
 function syncInstrument() {
   const targets=availableTargets(blueprint,referenceBlueprint,probes);
-  instrument=reconcileInstrument(instrument&&{...instrument,enabled:phasePreference??true},targets);
+  // The return puzzle starts with an unfinished loop. Other periodic machines
+  // carry their intended periods on the grid, including grids shared as specimens.
+  const periodic=entry?.kind==='rhythm'||[blueprint,referenceBlueprint].some(grid=>
+    Array.isArray(grid?.meta?.periods)&&grid.meta.periods.length>0);
+  instrument=reconcileInstrument(instrument,targets,phasePreference??periodic);
   const button=$('phase-view');
   button.disabled=!targets.length;
   button.classList.toggle('active',instrument.enabled);
@@ -632,6 +636,10 @@ function drawField(now){
   model.inspectedOutput=inspectedOutput||pinnedOutput;
   model.phase=currentPhase();
   model.transparentPaper=true;model.paperColor=paperColor;
+  if (entry?.stageKind==='silent'&&quickSite&&!$('quick-parts').hidden) {
+    const menu=$('quick-parts').getBoundingClientRect(),frame=field.getBoundingClientRect();
+    model.quickPartsRect={x:menu.left-frame.left,y:menu.top-frame.top,width:menu.width,height:menu.height};
+  }
   if(!cameraFitted)model.sceneRect={x:0,y:0,width:canvasW,height:canvasH};
   if(mode==='campaign'&&engine?.faults.length)model.trial=currentTrial();
   fieldRender=renderField(ctx,model,now);

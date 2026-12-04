@@ -12,7 +12,7 @@ export function availableTargets(blueprint, reference, probes) {
   return [...targets.values()].sort((a,b) => Number(a.port?.startsWith('_') ?? false) - Number(b.port?.startsWith('_') ?? false));
 }
 
-export function reconcileInstrument(saved, targets) {
+export function reconcileInstrument(saved, targets, enabled) {
   const available = new Map(targets.map(target => [targetKey(target),target]));
   const bindings = [];
   for (const binding of Array.isArray(saved?.bindings) ? saved.bindings : []) {
@@ -25,7 +25,7 @@ export function reconcileInstrument(saved, targets) {
   }
   if (!bindings.length) bindings.push(...targets.slice(0,3).map((target,pitch) => ({...target,pitch})));
   return {
-    enabled: Boolean(bindings.length && (saved?.enabled ?? true)),
+    enabled: Boolean(bindings.length && enabled),
     bindings,
     pitchMode: saved?.pitchMode === 'value' ? 'value' : 'channel',
   };
